@@ -5,392 +5,214 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kingdom of the Damned</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
-  <canvas id="world-canvas"></canvas>
-
-  <!-- TITLE OVERLAY -->
-  <div id="screen-title" class="screen-overlay active" onclick="if(typeof enterMainMenuFromTitle==='function'){enterMainMenuFromTitle();}else{this.classList.remove('active');document.getElementById('screen-menu').classList.add('active');}">
-    <div class="title-box">
-      <div class="title-sub">SURVIVE THE CURSED NIGHTS</div>
+  <div id="screen-title" class="screen active" onclick="if(typeof enterMainMenuFromTitle==='function'){enterMainMenuFromTitle();}else{this.classList.remove('active');document.getElementById('screen-menu').classList.add('active');}">
+    <div class="title-bg-glow"></div>
+    <div class="title-content">
+      <div class="title-crest">👑⚔️🔥</div>
       <h1 class="game-title">KINGDOM OF THE DAMNED</h1>
+      <p class="game-subtitle">Survive the Endless Nights. Defend the Last Flame.</p>
       <div id="title-start-prompt" class="blink-prompt">CLICK ANYWHERE TO START</div>
     </div>
   </div>
 
-  <!-- MAIN MENU -->
-  <div id="screen-menu" class="screen-overlay">
-    <div class="menu-panel">
-      <div class="title-sub">REALM OF ASH &amp; IRON</div>
-      <h1 class="game-title small">KINGDOM OF THE DAMNED</h1>
-      <div class="menu-buttons">
-        <button id="btn-continue" class="btn primary hidden">▶ Play Saved Kingdom</button>
-        <button id="btn-new-game" class="btn primary">⚔ New Game</button>
-        <button id="btn-leaderboard" class="btn">🏆 Leaderboard</button>
-        <button id="btn-achievements" class="btn">🎖 Achievements</button>
-        <button id="btn-settings" class="btn">⚙ Settings</button>
-        <button id="btn-instructions" class="btn">📜 Instructions</button>
+  <div id="screen-menu" class="screen">
+    <div class="menu-container">
+      <div class="menu-header">
+        <span class="menu-crown">👑</span>
+        <h2>KINGDOM OF THE DAMNED</h2>
+        <p id="menu-player-badge" class="player-badge">Ruler: Unclaimed</p>
       </div>
-      <div id="menu-save-info" class="save-summary"></div>
+      <div class="menu-buttons">
+        <button id="btn-continue" class="btn-primary btn-continue hidden" onclick="if(typeof continueSavedGame==='function'){continueSavedGame();}else if(typeof loadSaveGame==='function'){loadSaveGame();}">▶ Play Existing Kingdom</button>
+        <button id="btn-new-game" class="btn-primary" onclick="if(typeof startNewGame==='function'){startNewGame();}">⚔️ New Game</button>
+        <button id="btn-achievements" class="btn-secondary" onclick="if(typeof openAchievements==='function'){openAchievements();}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-achievements').classList.add('active');}">🏅 Achievements</button>
+        <button id="btn-leaderboard" class="btn-secondary" onclick="if(typeof openLeaderboardWithGate==='function'){openLeaderboardWithGate();}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-leaderboard').classList.add('active');}">🏆 Hall of the Damned</button>
+        <button id="btn-instructions" class="btn-secondary" onclick="if(typeof openInstructions==='function'){openInstructions();}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-instructions').classList.add('active');}">📜 Instructions</button>
+        <button id="btn-settings" class="btn-secondary" onclick="if(typeof openSettings==='function'){openSettings();}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-settings').classList.add('active');}">⚙️ Settings</button>
+      </div>
     </div>
   </div>
 
-  <!-- LEADERBOARD SCREEN -->
-  <div id="screen-leaderboard" class="screen-overlay">
-    <div class="modal-panel wide">
-      <div class="modal-header">
-        <h2>🏆 Hall of the Damned (Worldwide)</h2>
-        <button id="btn-close-leaderboard" class="btn small">✖ Back</button>
+  <div id="screen-leaderboard" class="screen">
+    <div class="panel-screen">
+      <div class="panel-top-bar">
+        <h2>🏆 HALL OF THE DAMNED</h2>
+        <button class="btn-back" onclick="if(typeof showScreen==='function'){showScreen('screen-menu');}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-menu').classList.add('active');}">← Back</button>
       </div>
-      <div id="lb-player-banner" class="lb-banner"></div>
       <div class="lb-tabs">
-        <button class="btn small lb-tab active" data-lb-cat="days">⏳ Days Survived</button>
-        <button class="btn small lb-tab" data-lb-cat="enemies">💀 Enemies Defeated</button>
-        <button class="btn small lb-tab" data-lb-cat="bosses">👑 Bosses Slain</button>
-        <button class="btn small lb-tab" data-lb-cat="pop">👥 Peak Population</button>
+        <button class="lb-tab active" data-cat="days" onclick="if(typeof switchLeaderboardTab==='function')switchLeaderboardTab('days')">Days Survived</button>
+        <button class="lb-tab" data-cat="enemies" onclick="if(typeof switchLeaderboardTab==='function')switchLeaderboardTab('enemies')">Enemies Defeated</button>
+        <button class="lb-tab" data-cat="bosses" onclick="if(typeof switchLeaderboardTab==='function')switchLeaderboardTab('bosses')">Bosses Slain</button>
+        <button class="lb-tab" data-cat="pop" onclick="if(typeof switchLeaderboardTab==='function')switchLeaderboardTab('pop')">Peak Population</button>
       </div>
       <div class="lb-columns">
         <div class="lb-col">
           <h3>🌍 Worldwide Rankings</h3>
-          <div id="lb-global-list" class="lb-list"></div>
+          <div id="lb-global-list" class="lb-list">Loading global rankings...</div>
         </div>
         <div class="lb-col">
-          <h3>📜 Your Personal Runs</h3>
-          <div id="lb-personal-list" class="lb-list"></div>
+          <h3>📜 Your Personal Best</h3>
+          <div id="lb-personal-list" class="lb-list">No runs recorded yet.</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ACHIEVEMENTS SCREEN -->
-  <div id="screen-achievements" class="screen-overlay">
-    <div class="modal-panel wide">
-      <div class="modal-header">
-        <h2>🎖 Royal Achievements</h2>
-        <button id="btn-close-achievements" class="btn small">✖ Back</button>
+  <div id="screen-achievements" class="screen">
+    <div class="panel-screen">
+      <div class="panel-top-bar">
+        <h2>🏅 ACHIEVEMENTS</h2>
+        <button class="btn-back" onclick="if(typeof showScreen==='function'){showScreen('screen-menu');}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-menu').classList.add('active');}">← Back</button>
       </div>
-      <div id="achievements-list" class="ach-grid"></div>
+      <div id="achievements-list" class="achievements-grid"></div>
     </div>
   </div>
 
-  <!-- SETTINGS SCREEN -->
-  <div id="screen-settings" class="screen-overlay">
-    <div class="modal-panel">
-      <div class="modal-header">
-        <h2>⚙ Settings</h2>
-        <button id="btn-close-settings" class="btn small">✖ Back</button>
-      </div>
-      <div class="settings-list">
-        <label class="setting-row">
-          <span>Music Volume</span>
-          <input id="opt-music-vol" type="range" min="0" max="100" value="45" />
-        </label>
-        <label class="setting-row">
-          <span>Sound Effects Volume</span>
-          <input id="opt-sfx-vol" type="range" min="0" max="100" value="65" />
-        </label>
-        <label class="setting-row">
-          <span>Show Floating Numbers</span>
-          <input id="opt-particles" type="checkbox" checked />
-        </label>
-        <label class="setting-row">
-          <span>Auto-Save Every Day</span>
-          <input id="opt-autosave" type="checkbox" checked />
-        </label>
-      </div>
-    </div>
-  </div>
-
-  <!-- INSTRUCTIONS SCREEN -->
-  <div id="screen-instructions" class="screen-overlay">
-    <div class="modal-panel wide">
-      <div class="modal-header">
-        <h2>📜 Royal Decree &amp; Survival Guide</h2>
-        <button id="btn-close-instructions" class="btn small">✖ Back</button>
+  <div id="screen-instructions" class="screen">
+    <div class="panel-screen">
+      <div class="panel-top-bar">
+        <h2>📜 HOW TO SURVIVE</h2>
+        <button class="btn-back" onclick="if(typeof showScreen==='function'){showScreen('screen-menu');}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-menu').classList.add('active');}">← Back</button>
       </div>
       <div class="instructions-body">
-        <p><strong>1. Survive Day &amp; Night:</strong> Build your town during daylight. At night, undead hordes assault your perimeter wall. If your wall breaks, your kingdom falls immediately!</p>
-        <p><strong>2. Assign Your Citizens:</strong> Use <code>+</code> and <code>-</code> in the right panel to assign free workers to gather Wood, Stone, Coal, hunt Raw Meat, cook Meals, and reinforce your Blacksmith.</p>
-        <p><strong>3. Food Spoilage:</strong> Uncooked Raw Meat spoils rapidly! Assign a Chef to turn Raw Meat into Cooked Meals, which last much longer.</p>
-        <p><strong>4. Expand Your Walls &amp; Telescope:</strong> Upgrading your Wall expands courtyard space so buildings never overlap. Upgrading your Telescope infinitely zooms out to reveal stronger Abandoned Camps and live online friends' kingdoms!</p>
-        <p><strong>5. Boss Nights:</strong> Every 5th night spawns a massive Zombie Overlord. Build Watchtowers, Copper Shrines, and armored Soldiers to survive.</p>
+        <p><strong>Day Phase:</strong> Assign civilians to gather Wood, Stone, Iron, Coal, and Hunt Raw Meat. Cook Meals at the Kitchen before Raw Meat spoils!</p>
+        <p><strong>Night Phase:</strong> Zombies attack your walls. Train Soldiers, build Watchtowers, and upgrade your Blacksmith to defend the kingdom.</p>
+        <p><strong>Wilderness &amp; Friends:</strong> Upgrade your Telescope to zoom out, raid Abandoned Camps, and spot online friends' kingdoms!</p>
       </div>
     </div>
   </div>
 
-  <!-- GAME OVER / KINGDOM FALLEN SCREEN -->
-  <div id="screen-gameover" class="screen-overlay">
-    <div class="menu-panel">
-      <div class="title-sub danger">THE WALLS HAVE BREACHED</div>
-      <h1 class="game-title small">KINGDOM FALLEN</h1>
-      <div id="gameover-stats" class="save-summary"></div>
-      <div class="menu-buttons">
-        <button id="btn-gameover-lb" class="btn primary">🏆 View Leaderboard</button>
-        <button id="btn-gameover-menu" class="btn">↩ Return to Menu</button>
+  <div id="screen-settings" class="screen">
+    <div class="panel-screen">
+      <div class="panel-top-bar">
+        <h2>⚙️ SETTINGS</h2>
+        <button class="btn-back" onclick="if(typeof showScreen==='function'){showScreen('screen-menu');}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-menu').classList.add('active');}">← Back</button>
+      </div>
+      <div class="settings-body">
+        <label class="setting-row"><span>Music Volume</span><input type="range" id="set-music" min="0" max="1" step="0.05" value="0.4" /></label>
+        <label class="setting-row"><span>SFX Volume</span><input type="range" id="set-sfx" min="0" max="1" step="0.05" value="0.6" /></label>
+        <label class="setting-row"><span>Auto-Save</span><input type="checkbox" id="set-autosave" checked /></label>
       </div>
     </div>
   </div>
 
-  <!-- IN-GAME HUD -->
-  <div id="game-hud" class="hidden">
-    <!-- TOP BAR -->
+  <div id="screen-game" class="screen">
     <div id="hud-top">
       <div class="hud-group">
-        <span id="hud-day" class="badge">Day 1</span>
-        <span id="hud-phase" class="badge sun">☀ Daylight</span>
-        <span id="hud-clock" class="badge">02:00</span>
-        <span id="hud-weather" class="badge">⛅ Clear</span>
+        <span id="hud-day" class="hud-pill day-pill">☀️ Day 1</span>
+        <span id="hud-clock" class="hud-pill">06:00</span>
+        <span id="hud-pop" class="hud-pill">👥 5/10</span>
+        <span id="hud-idle" class="hud-pill">Idle: 5</span>
       </div>
-      <div class="hud-resources">
-        <span class="res-pill" title="Wood">🪵 <strong id="res-wood">0</strong></span>
-        <span class="res-pill" title="Stone">🪨 <strong id="res-stone">0</strong></span>
-        <span class="res-pill" title="Coal">⚫ <strong id="res-coal">0</strong></span>
-        <span class="res-pill" title="Raw Meat (Spoils fast! Cook into Meals)">🥩 <strong id="res-meat">0</strong></span>
-        <span class="res-pill" title="Cooked Meals (Spoils slowly)">🍲 <strong id="res-meals">0</strong></span>
-        <span class="res-pill" title="Copper">🟠 <strong id="res-copper">0</strong></span>
-        <span class="res-pill" title="Iron">⚪ <strong id="res-iron">0</strong></span>
-        <span class="res-pill" title="Diamond">💎 <strong id="res-diamond">0</strong></span>
-        <span class="res-pill" title="Uranium">🟢 <strong id="res-uranium">0</strong></span>
-        <span class="res-pill" title="Plutonium">🟣 <strong id="res-plutonium">0</strong></span>
+      <div class="hud-group resources-bar">
+        <span class="res-item" title="Wood">🪵 <b id="res-wood">50</b></span>
+        <span class="res-item" title="Stone">🪨 <b id="res-stone">30</b></span>
+        <span class="res-item" title="Coal">⚫ <b id="res-coal">10</b></span>
+        <span class="res-item" title="Iron">⛓️ <b id="res-iron">0</b></span>
+        <span class="res-item" title="Raw Meat (Spoils quickly if uncooked!)">🥩 <b id="res-meat">15</b></span>
+        <span class="res-item" title="Cooked Meals (Spoils slowly over time)">🍲 <b id="res-meals">10</b></span>
+        <span class="res-item" title="Copper">🟠 <b id="res-copper">0</b></span>
+        <span class="res-item" title="Diamond">💎 <b id="res-diamond">0</b></span>
+        <span class="res-item" title="Uranium">☢️ <b id="res-uranium">0</b></span>
+        <span class="res-item" title="Plutonium">⚛️ <b id="res-plutonium">0</b></span>
       </div>
       <div class="hud-group">
-        <button id="btn-skip-day" class="btn small">⏭ Night</button>
-        <button id="btn-hud-lb" class="btn small">🏆</button>
-        <button id="btn-pause" class="btn small">⏸</button>
+        <button id="btn-speed" class="hud-btn" onclick="if(typeof toggleGameSpeed==='function')toggleGameSpeed()">1x</button>
+        <button id="btn-pause" class="hud-btn" onclick="if(typeof togglePauseMenu==='function')togglePauseMenu()">⏸</button>
       </div>
     </div>
 
-    <!-- LEFT PANEL: CONSTRUCTION & UPGRADES -->
-    <div id="hud-left" class="side-panel">
-      <div class="panel-title">🔨 Construction &amp; Upgrades</div>
-      <div class="panel-scroll">
-        <div class="build-card">
-          <div class="build-head"><span>🏰 Perimeter Wall</span><span id="lvl-wall">Lv.1 Wood</span></div>
-          <div class="build-desc" id="desc-wall">Expands courtyard space &amp; wall HP.</div>
-          <button id="btn-up-wall" class="btn small full">Upgrade Wall</button>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>🏠 Homes</span><span id="count-homes">2</span></div>
-          <div class="build-desc">+4 Max Population per Home.</div>
-          <button id="btn-build-home" class="btn small full">Build Home</button>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>🗼 Watchtowers</span><span id="count-towers">0</span></div>
-          <div class="build-desc">Auto-fires arrows at night hordes.</div>
-          <div class="btn-row">
-            <button id="btn-build-tower" class="btn small">Build</button>
-            <button id="btn-up-tower" class="btn small">Upgrade (<span id="lvl-tower">Lv.1</span>)</button>
-          </div>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>⚡ Copper Shrines</span><span id="count-shrines">0</span></div>
-          <div class="build-desc">Zaps nearby undead with lightning.</div>
-          <button id="btn-build-shrine" class="btn small full">Build Shrine</button>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>⚔ Soldier Barracks</span><span id="lvl-smith">Armor Lv.1</span></div>
-          <div class="build-desc" id="desc-smith">Train soldiers &amp; forge stronger armor.</div>
-          <div class="btn-row">
-            <button id="btn-train-soldier" class="btn small">Train Soldier</button>
-            <button id="btn-up-armor" class="btn small">Upgrade Armor</button>
-          </div>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>🔭 Royal Telescope</span><span id="lvl-telescope">Lv.1</span></div>
-          <div class="build-desc">Infinite upgrades! Zooms out further &amp; spots distant camps &amp; online friends.</div>
-          <button id="btn-up-telescope" class="btn small full">Upgrade Telescope</button>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>🪓 Lumberjack Hut</span><span id="lvl-lumber">Lv.1</span></div>
-          <button id="btn-up-lumber" class="btn small full">Upgrade Lumber</button>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>⛏ Deep Quarry</span><span id="lvl-mine">Lv.1</span></div>
-          <button id="btn-up-mine" class="btn small full">Upgrade Mine</button>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>🥩 Butcher &amp; Kitchen</span><span id="lvl-kitchen">Lv.1</span></div>
-          <button id="btn-up-kitchen" class="btn small full">Upgrade Kitchen</button>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>🏥 Royal Hospital</span><span id="lvl-hospital">Not Built</span></div>
-          <button id="btn-up-hospital" class="btn small full">Build / Upgrade Hospital</button>
-        </div>
-
-        <div class="build-card">
-          <div class="build-head"><span>☢ Nuclear Reactor</span><span id="lvl-reactor">Not Built</span></div>
-          <button id="btn-up-reactor" class="btn small full">Build / Upgrade Reactor</button>
-        </div>
+    <div id="game-main-area">
+      <div id="panel-left" class="side-panel">
+        <h3>🏗️ Construction</h3>
+        <div id="build-list" class="scroll-list"></div>
       </div>
-    </div>
 
-    <!-- RIGHT PANEL: CITIZENS & EXPEDITIONS -->
-    <div id="hud-right" class="side-panel">
-      <div class="panel-title">👥 Citizens &amp; Watch</div>
-      <div class="panel-scroll">
-        <div class="stat-box">
-          <div>Population: <strong id="stat-pop">5 / 8</strong></div>
-          <div>Free Workers: <strong id="stat-free">5</strong></div>
-          <div>Soldiers: <strong id="stat-soldiers">0</strong> | Wall HP: <strong id="stat-wall-hp">250/250</strong></div>
-          <div>Sick: <strong id="stat-sick">0</strong> | Wounded: <strong id="stat-wounded">0</strong></div>
+      <div id="canvas-wrapper">
+        <canvas id="world-canvas"></canvas>
+        <div id="event-log"></div>
+        <div id="canvas-tooltip" class="canvas-tooltip hidden"></div>
+      </div>
+
+      <div id="panel-right" class="side-panel">
+        <h3>⚒️ Workforce &amp; Army</h3>
+        <div id="worker-list" class="scroll-list"></div>
+        <div id="camp-panel" class="camp-box hidden">
+          <h4 id="camp-title">Abandoned Camp</h4>
+          <p id="camp-desc"></p>
+          <button id="btn-raid-camp" class="btn-primary btn-sm" onclick="if(typeof startAnimatedCampRaid==='function')startAnimatedCampRaid()">⚔️ Send Soldiers to Scavenge</button>
         </div>
-
-        <div class="job-row">
-          <span>🪓 Lumberjacks</span>
-          <div class="job-ctrl">
-            <button class="btn tiny" data-job="lumber" data-delta="-1">-</button>
-            <strong id="job-lumber">0</strong>
-            <button class="btn tiny" data-job="lumber" data-delta="1">+</button>
-          </div>
+        <div id="neighbor-panel" class="camp-box hidden">
+          <h4 id="neighbor-title">Allied Kingdom</h4>
+          <p id="neighbor-desc"></p>
         </div>
-
-        <div class="job-row">
-          <span>⛏ Miners</span>
-          <div class="job-ctrl">
-            <button class="btn tiny" data-job="mine" data-delta="-1">-</button>
-            <strong id="job-mine">0</strong>
-            <button class="btn tiny" data-job="mine" data-delta="1">+</button>
-          </div>
-        </div>
-
-        <div class="job-row">
-          <span>🏹 Hunters</span>
-          <div class="job-ctrl">
-            <button class="btn tiny" data-job="butcher" data-delta="-1">-</button>
-            <strong id="job-butcher">0</strong>
-            <button class="btn tiny" data-job="butcher" data-delta="1">+</button>
-          </div>
-        </div>
-
-        <div class="job-row">
-          <span>🍳 Chefs</span>
-          <div class="job-ctrl">
-            <button class="btn tiny" data-job="kitchen" data-delta="-1">-</button>
-            <strong id="job-kitchen">0</strong>
-            <button class="btn tiny" data-job="kitchen" data-delta="1">+</button>
-          </div>
-        </div>
-
-        <div class="job-row">
-          <span>🔨 Blacksmiths</span>
-          <div class="job-ctrl">
-            <button class="btn tiny" data-job="smith" data-delta="-1">-</button>
-            <strong id="job-smith">0</strong>
-            <button class="btn tiny" data-job="smith" data-delta="1">+</button>
-          </div>
-        </div>
-
-        <div class="job-row">
-          <span>🩺 Healers</span>
-          <div class="job-ctrl">
-            <button class="btn tiny" data-job="hospital" data-delta="-1">-</button>
-            <strong id="job-hospital">0</strong>
-            <button class="btn tiny" data-job="hospital" data-delta="1">+</button>
-          </div>
-        </div>
-
-        <div class="panel-subtitle">🏕 Wilderness &amp; Neighbors</div>
-        <div id="camp-inspector" class="stat-box">Click an Abandoned Camp or Online Friend's Kingdom on the map!</div>
-        <button id="btn-raid-camp" class="btn small full hidden">⚔ Send Soldiers to Scavenge</button>
-
-        <div class="panel-subtitle">📜 Kingdom Chronicle</div>
-        <div id="event-log" class="event-log"></div>
       </div>
     </div>
   </div>
 
-  <!-- PAUSE MODAL -->
-  <div id="modal-pause" class="screen-overlay">
-    <div class="menu-panel">
-      <h2>⏸ Kingdom Paused</h2>
-      <div class="menu-buttons">
-        <button id="btn-resume" class="btn primary">▶ Resume</button>
-        <button id="btn-save-now" class="btn">💾 Save Kingdom</button>
-        <button id="btn-pause-settings" class="btn">⚙ Settings</button>
-        <button id="btn-quit-menu" class="btn danger">↩ Save &amp; Quit to Menu</button>
+  <div id="modal-claim-name" class="modal hidden">
+    <div class="modal-card">
+      <h2>👑 CLAIM YOUR KINGDOM NAME</h2>
+      <p>Choose a unique ruler name to enter the Hall of the Damned:</p>
+      <input type="text" id="input-claim-name" maxlength="18" placeholder="Enter unique name..." />
+      <p id="claim-name-error" class="error-text"></p>
+      <div class="modal-actions">
+        <button id="btn-submit-name" class="btn-primary" onclick="if(typeof submitClaimUsername==='function')submitClaimUsername()">✔ Claim &amp; Enter</button>
+        <button class="btn-secondary" onclick="document.getElementById('modal-claim-name').classList.add('hidden')">Cancel</button>
       </div>
     </div>
   </div>
 
-  <!-- CLAIM UNIQUE USERNAME MODAL -->
-  <div id="modal-claim-name" class="screen-overlay">
-    <div class="menu-panel">
-      <div class="title-sub">GLOBAL LEADERBOARD</div>
-      <h2>👑 Claim Your Kingdom Name</h2>
-      <p class="modal-desc">Choose a permanent, unique username to enter the worldwide rankings.</p>
-      <input id="input-claim-name" type="text" maxlength="18" placeholder="Enter unique name..." class="text-input" />
-      <div id="claim-name-error" class="error-text"></div>
-      <div class="menu-buttons">
-        <button id="btn-confirm-claim-name" class="btn primary">✔ Claim &amp; Enter</button>
-        <button id="btn-cancel-claim-name" class="btn">✖ Cancel</button>
+  <div id="modal-raid-report" class="modal hidden">
+    <div class="modal-card">
+      <h2 id="raid-report-title">⚔️ Scavenging Report</h2>
+      <p id="raid-report-body"></p>
+      <div class="modal-actions">
+        <button class="btn-primary" onclick="document.getElementById('modal-raid-report').classList.add('hidden')">Collect Loot</button>
       </div>
     </div>
   </div>
 
-  <!-- CAMP RAID LOOT REPORT MODAL -->
-  <div id="modal-raid-report" class="screen-overlay">
-    <div class="menu-panel">
-      <div class="title-sub">EXPEDITION COMPLETE</div>
-      <h2 id="raid-report-title">⚔ Scavenge Report</h2>
-      <p id="raid-report-body" class="modal-desc"></p>
-      <div id="raid-report-loot" class="save-summary"></div>
-      <div class="menu-buttons">
-        <button id="btn-close-raid-report" class="btn primary">✔ Collect Loot</button>
+  <div id="modal-offline" class="modal hidden">
+    <div class="modal-card">
+      <h2>⏳ WELCOME BACK, RULER</h2>
+      <p id="offline-report-body"></p>
+      <div class="modal-actions">
+        <button class="btn-primary" onclick="document.getElementById('modal-offline').classList.add('hidden')">Continue Reign</button>
       </div>
     </div>
   </div>
 
-  <!-- OFFLINE EARNINGS REPORT MODAL -->
-  <div id="modal-offline" class="screen-overlay">
-    <div class="menu-panel">
-      <div class="title-sub">WELCOME BACK, SOVEREIGN</div>
-      <h2>⏳ Offline Kingdom Report</h2>
-      <p id="offline-report-time" class="modal-desc"></p>
-      <div id="offline-report-loot" class="save-summary"></div>
-      <div class="menu-buttons">
-        <button id="btn-close-offline" class="btn primary">✔ Claim Earnings</button>
+  <div id="modal-pause" class="modal hidden">
+    <div class="modal-card">
+      <h2>⏸ KINGDOM PAUSED</h2>
+      <div class="modal-actions vertical">
+        <button class="btn-primary" onclick="if(typeof togglePauseMenu==='function')togglePauseMenu()">▶ Resume</button>
+        <button class="btn-secondary" onclick="if(typeof persistSaveGame==='function')persistSaveGame(true)">💾 Save Now</button>
+        <button class="btn-secondary" onclick="if(typeof returnToMainMenu==='function')returnToMainMenu()">🏠 Main Menu</button>
       </div>
     </div>
   </div>
 
-  <!-- NEIGHBOR KINGDOM INSPECT MODAL -->
-  <div id="modal-neighbor" class="screen-overlay">
-    <div class="menu-panel">
-      <div class="title-sub">🟢 LIVE ALLIED KINGDOM</div>
-      <h2 id="neighbor-modal-name">Neighbor Realm</h2>
-      <div id="neighbor-modal-stats" class="save-summary"></div>
-      <div class="menu-buttons">
-        <button id="btn-close-neighbor" class="btn primary">✔ Close</button>
+  <div id="modal-gameover" class="modal hidden">
+    <div class="modal-card">
+      <h2>💀 KINGDOM FALLEN</h2>
+      <p id="gameover-summary"></p>
+      <div class="modal-actions">
+        <button class="btn-primary" onclick="if(typeof returnToMainMenu==='function')returnToMainMenu()">Return to Menu</button>
       </div>
     </div>
   </div>
 
-  <!-- MERCHANT MODAL -->
-  <div id="modal-merchant" class="screen-overlay">
-    <div class="menu-panel">
-      <div class="title-sub">WANDERING TRADER</div>
-      <h2>🧳 Traveling Merchant</h2>
-      <div id="merchant-offers" class="menu-buttons"></div>
-      <button id="btn-close-merchant" class="btn">✖ Dismiss</button>
-    </div>
-  </div>
-
-  <script src="data-part1.js?v=7"></script>
-  <script src="data-part2.js?v=7"></script>
-  <script src="render-part1.js?v=7"></script>
-  <script src="render-part2.js?v=7"></script>
-  <script src="main-part1.js?v=7"></script>
-  <script src="main-part2a.js?v=7"></script>
-  <script src="main-part2b.js?v=7"></script>
+  <script src="data-part1.js?v=8"></script>
+  <script src="data-part2.js?v=8"></script>
+  <script src="render-part1.js?v=8"></script>
+  <script src="render-part2.js?v=8"></script>
+  <script src="main-part1.js?v=8"></script>
+  <script src="main-part2a.js?v=8"></script>
+  <script src="main-part2b.js?v=8"></script>
 </body>
 </html>
