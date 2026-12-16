@@ -22,6 +22,11 @@ function drawBuildingBox(key, label, x, y, w, h, color, borderColor, levelText =
     ctx.strokeStyle = borderColor;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x, y, w, h);
+  } else if (typeof draw16BitSupport === "function" && ["hospital", "reactor", "telescope"].includes(key)) {
+    draw16BitSupport(ctx, key, x, y, w, h, levelText === "ON");
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, h);
   } else {
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.fillRect(x + 3, y + 4, w, h);
@@ -125,6 +130,8 @@ function drawAbandonedCamps(wb) {
   CAMP_HITBOXES.length = 0;
   if (!game || !Array.isArray(game.abandonedCamps)) return;
 
+  const animFrame = Math.floor(performance.now() / 320) % 2;
+
   game.abandonedCamps.forEach((camp) => {
     if (camp.cleared) return;
     const pos = getCampWorldPos(camp, wb);
@@ -132,23 +139,32 @@ function drawAbandonedCamps(wb) {
     camp.y = pos.y;
     const isSelected = camp.id === selectedCampId;
     const isBeingRaided = game.activeRaid && game.activeRaid.campId === camp.id;
-    const w = 78;
-    const h = 54;
+    const w = 84;
+    const h = 58;
     const x = pos.x - w / 2;
     const y = pos.y - h / 2;
 
     CAMP_HITBOXES.push({ id: camp.id, x, y, w, h });
 
-    ctx.fillStyle = isBeingRaided ? "rgba(220, 38, 38, 0.25)" : "rgba(120, 53, 15, 0.22)";
+    ctx.fillStyle = isBeingRaided ? "rgba(220, 38, 38, 0.22)" : "rgba(120, 53, 15, 0.16)";
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y, 46, 0, Math.PI * 2);
+    ctx.arc(pos.x, pos.y, 48, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#451a03";
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = isSelected || isBeingRaided ? "#fbbf24" : "#92400e";
-    ctx.lineWidth = isSelected || isBeingRaided ? 3 : 2;
-    ctx.strokeRect(x, y, w, h);
+    if (typeof draw16BitOutpost === "function") {
+      draw16BitOutpost(ctx, x, y, w, h, camp.tier || 1, isBeingRaided);
+    }
+
+    if (isSelected || isBeingRaided) {
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
+    }
+
+    if (typeof drawUnitSprite === "function") {
+      drawUnitSprite(ctx, "zombie", animFrame, x - 8, y + h - 10, 1.15, 1);
+      drawUnitSprite(ctx, "zombie", (animFrame + 1) % 2, x + w + 8, y + 14, 1.15, -1);
+    }
 
     ctx.fillStyle = "#fef3c7";
     ctx.font = "bold 10px Inter, sans-serif";
@@ -160,9 +176,9 @@ function drawAbandonedCamps(wb) {
     if (camp.maxZombieHp > 0) {
       const pct = Math.max(0, Math.min(1, camp.zombieHp / camp.maxZombieHp));
       ctx.fillStyle = "#1e293b";
-      ctx.fillRect(x + 6, y + h - 10, w - 12, 5);
+      ctx.fillRect(x + 6, y + h - 9, w - 12, 5);
       ctx.fillStyle = "#ef4444";
-      ctx.fillRect(x + 6, y + h - 10, (w - 12) * pct, 5);
+      ctx.fillRect(x + 6, y + h - 9, (w - 12) * pct, 5);
     }
   });
 }
@@ -325,18 +341,21 @@ function renderGameCanvas(dt = 0.016) {
     }
   }
 
-  // Traveling Merchant
+  // Traveling Merchant with 16-bit Caravan Wagon
   if (game.merchantActive) {
-    const mx = wb.cx - 58;
+    const mx = wb.cx - 64;
     const my = wb.cy - 10;
-    BUILDING_HITBOXES.merchant = { x: mx - 12, y: my - 12, w: 40, h: 40, label: "Traveling Merchant" };
+    BUILDING_HITBOXES.merchant = { x: mx - 22, y: my - 20, w: 56, h: 44, label: "Traveling Merchant" };
+    if (typeof draw16BitMerchantWagon === "function") {
+      draw16BitMerchantWagon(ctx, mx - 4, my + 4);
+    }
     if (typeof drawUnitSprite === "function") {
-      drawUnitSprite(ctx, "merchant", Math.floor(performance.now() / 350) % 2, mx + 8, my + 8, 1.35, 1);
+      drawUnitSprite(ctx, "merchant", Math.floor(performance.now() / 350) % 2, mx + 20, my + 8, 1.35, -1);
     }
     ctx.fillStyle = "#fbbf24";
     ctx.font = "bold 10px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("🛒 Merchant", mx + 10, my - 8);
+    ctx.fillText("🛒 Merchant", mx + 6, my - 18);
   }
 
   // Visual Civilians with Job Uniforms & Tools + Soldiers

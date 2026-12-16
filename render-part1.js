@@ -513,3 +513,87 @@ window.drawUnitSprite = function(context, type, frame, x, y, scale = 1, dir = 1)
 
   context.restore();
 };
+window.draw16BitOutpost = function(context, x, y, w, h, tier = 1, isBeingRaided = false) {
+  context.save();
+  context.translate(Math.round(x), Math.round(y));
+
+  pxRect(context, 3, 4, w, h, "rgba(0,0,0,0.45)");
+  pxRect(context, 4, 6, w - 8, h - 10, "#291d12");
+
+  // Broken wooden palisade stakes around perimeter
+  for (let sx = 0; sx < w; sx += 7) {
+    const topH = (sx % 14 === 0) ? 7 : 5;
+    pxRect(context, sx, 2, 5, topH, "#78350f");
+    pxRect(context, sx + 1, 1, 3, 2, "#b45309");
+    pxRect(context, sx, h - 7, 5, 6, "#5c2b0e");
+  }
+
+  // Tattered bandit/ruin tent
+  pxRect(context, 10, 14, 28, 18, "#451a03");
+  pxRect(context, 12, 12, 24, 4, "#991b1b");
+  pxRect(context, 15, 10, 18, 3, "#dc2626");
+  pxRect(context, 21, 20, 6, 12, "#0f172a");
+
+  // Crates & loot barrels
+  pxRect(context, w - 26, 16, 12, 11, "#a16207");
+  pxRect(context, w - 25, 17, 10, 2, "#eab308");
+  pxRect(context, w - 22, 28, 9, 9, "#78350f");
+  if (tier >= 2) pxRect(context, w - 19, 25, 3, 3, "#38bdf8");
+
+  // Smoldering firepit
+  const f = Math.floor(performance.now() / 180) % 2;
+  pxRect(context, 14, h - 18, 12, 6, "#475569");
+  pxRect(context, 17, h - 20 - f, 6, 4, isBeingRaided ? "#ef4444" : "#f97316");
+  pxRect(context, 19, h - 19 - f, 2, 2, "#fde047");
+
+  context.restore();
+};
+
+window.draw16BitSupport = function(context, key, x, y, w, h, active = false) {
+  context.save();
+  context.translate(Math.round(x), Math.round(y));
+
+  pxRect(context, 2, 3, w, h, "rgba(0,0,0,0.4)");
+  pxRect(context, 0, 0, w, h, "#1e293b");
+
+  if (key === "hospital") {
+    pxRect(context, 2, 2, w - 4, h - 4, "#e2e8f0");
+    pxRect(context, 0, 0, w, 7, "#065f46");
+    pxRect(context, w / 2 - 2, 9, 4, 12, "#ef4444");
+    pxRect(context, w / 2 - 6, 13, 12, 4, "#ef4444");
+  } else if (key === "reactor") {
+    pxRect(context, 2, 2, w - 4, h - 4, "#334155");
+    pxRect(context, 10, 4, 14, 18, "#475569");
+    pxRect(context, w - 24, 4, 14, 18, "#475569");
+    const glow = active ? "#22d3ee" : "#64748b";
+    pxRect(context, w / 2 - 7, 7, 14, 12, glow);
+    if (active) pxRect(context, w / 2 - 4, 9, 8, 8, "#ecfeff");
+  } else if (key === "telescope") {
+    pxRect(context, 8, 12, w - 16, 12, "#312e81");
+    pxRect(context, 14, 5, w - 28, 8, "#4338ca");
+    pxRect(context, w / 2 - 2, 2, 16, 5, "#fbbf24");
+    pxRect(context, w / 2 + 12, 1, 4, 7, "#38bdf8");
+  }
+
+  context.restore();
+};
+
+window.draw16BitMerchantWagon = function(context, x, y) {
+  context.save();
+  context.translate(Math.round(x), Math.round(y));
+
+  pxRect(context, -18, 6, 36, 4, "rgba(0,0,0,0.45)");
+  pxRect(context, -16, -6, 32, 10, "#78350f");
+  pxRect(context, -14, -15, 28, 10, "#6b21a8");
+  pxRect(context, -14, -15, 28, 2, "#fbbf24");
+  pxRect(context, -10, -13, 4, 8, "#9333ea");
+  pxRect(context, 6, -13, 4, 8, "#9333ea");
+
+  // Wooden wagon wheels
+  pxRect(context, -13, 2, 7, 7, "#451a03");
+  pxRect(context, -11, 4, 3, 3, "#d97706");
+  pxRect(context, 6, 2, 7, 7, "#451a03");
+  pxRect(context, 8, 4, 3, 3, "#d97706");
+
+  context.restore();
+};
