@@ -1,4 +1,4 @@
-// render-part2.js - Canvas world rendering, neighbor kingdoms, expanded courtyard & click handlers
+// render-part2.js - Canvas world rendering, 16-bit structures, neighbor kingdoms & click handlers
 
 const BUILDING_HITBOXES = {};
 const NEIGHBOR_HITBOXES = [];
@@ -16,23 +16,30 @@ function getCampWorldPos(camp, wb) {
 
 function drawBuildingBox(key, label, x, y, w, h, color, borderColor, levelText = "") {
   BUILDING_HITBOXES[key] = { x, y, w, h, label };
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
-  ctx.fillRect(x + 3, y + 4, w, h);
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x, y, w, h);
+
+  if (typeof draw16BitStation === "function" && ["lumberjack", "mine", "butcher", "kitchen", "camp", "smith"].includes(key)) {
+    draw16BitStation(ctx, key, x, y, w, h);
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, h);
+  } else {
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fillRect(x + 3, y + 4, w, h);
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  // Crisp dark nameplate banner under/inside station
+  ctx.fillStyle = "rgba(10, 12, 18, 0.82)";
+  ctx.fillRect(x + 2, y + h - 18, w - 4, 16);
 
   ctx.fillStyle = "#f8fafc";
-  ctx.font = "bold 11px Inter, sans-serif";
+  ctx.font = "bold 10px Inter, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(label, x + w / 2, y + h / 2 + (levelText ? -2 : 4));
-  if (levelText) {
-    ctx.fillStyle = "#fbbf24";
-    ctx.font = "10px Inter, sans-serif";
-    ctx.fillText(levelText, x + w / 2, y + h / 2 + 11);
-  }
+  ctx.fillText(`${label} ${levelText}`, x + w / 2, y + h - 6);
 }
 
 function drawNeighborKingdoms() {
@@ -78,25 +85,24 @@ function drawNeighborKingdoms() {
     const homesToDraw = Math.min(8, Math.max(1, Number(n.homes) || 2));
     for (let h = 0; h < homesToDraw; h++) {
       const ang = (h / homesToDraw) * Math.PI * 2;
-      const hx = pos.x + Math.cos(ang) * (size * 0.28) - 8;
-      const hy = pos.y + Math.sin(ang) * (size * 0.28) - 7;
-      ctx.fillStyle = "#b45309";
-      ctx.fillRect(hx, hy, 16, 14);
-      ctx.strokeStyle = "#fde68a";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(hx, hy, 16, 14);
+      const hx = pos.x + Math.cos(ang) * (size * 0.28) - 18;
+      const hy = pos.y + Math.sin(ang) * (size * 0.28) - 14;
+      if (typeof draw16BitHouse === "function") {
+        draw16BitHouse(ctx, hx, hy, h);
+      }
     }
 
     const towersToDraw = Math.min(4, Math.max(0, Number(n.towers) || 0));
     const corners = [
-      [left - 6, top - 6],
-      [left + size - 6, top - 6],
-      [left - 6, top + size - 6],
-      [left + size - 6, top + size - 6]
+      [left - 14, top - 14],
+      [left + size - 14, top - 14],
+      [left - 14, top + size - 14],
+      [left + size - 14, top + size - 14]
     ];
     for (let t = 0; t < towersToDraw; t++) {
-      ctx.fillStyle = "#475569";
-      ctx.fillRect(corners[t][0], corners[t][1], 12, 12);
+      if (typeof draw16BitTower === "function") {
+        draw16BitTower(ctx, corners[t][0], corners[t][1]);
+      }
     }
 
     ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
@@ -216,9 +222,12 @@ function renderGameCanvas(dt = 0.016) {
   drawNeighborKingdoms();
   drawAbandonedCamps(wb);
 
-  // Courtyard ground
+  // Courtyard ground with subtle 16-bit cobblestone path
   ctx.fillStyle = isNight ? "#0f172a" : "#1b4332";
   ctx.fillRect(wb.left, wb.top, wb.w, wb.h);
+  ctx.fillStyle = isNight ? "#1e293b" : "#2d5a43";
+  ctx.fillRect(wb.cx - 18, wb.top + 10, 36, wb.h - 20);
+  ctx.fillRect(wb.left + 10, wb.cy - 16, wb.w - 20, 32);
 
   // Perimeter Wall
   const wallColors = ["#92400e", "#64748b", "#cbd5e1", "#38bdf8", "#c084fc"];
@@ -226,7 +235,7 @@ function renderGameCanvas(dt = 0.016) {
   ctx.lineWidth = 10;
   ctx.strokeRect(wb.left, wb.top, wb.w, wb.h);
 
-  // Watchtowers on corners
+  // 16-Bit Watchtowers on corners
   const towerPositions = [
     [wb.left - 14, wb.top - 14],
     [wb.right - 14, wb.top - 14],
@@ -237,30 +246,33 @@ function renderGameCanvas(dt = 0.016) {
   ];
   for (let t = 0; t < Math.min(towerPositions.length, game.towers || 0); t++) {
     const [tx, ty] = towerPositions[t];
-    ctx.fillStyle = "#334155";
-    ctx.fillRect(tx, ty, 28, 28);
-    ctx.strokeStyle = "#fbbf24";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(tx, ty, 28, 28);
+    if (typeof draw16BitTower === "function") {
+      draw16BitTower(ctx, tx, ty);
+    }
   }
 
-  // Central Campfire
+  // Central Campfire with stone ring & flickering pixel flames
+  const flicker = Math.floor(performance.now() / 160) % 2;
   ctx.fillStyle = "rgba(249, 115, 22, 0.22)";
   ctx.beginPath();
-  ctx.arc(wb.cx, wb.cy, 34, 0, Math.PI * 2);
+  ctx.arc(wb.cx, wb.cy, 34 + flicker * 3, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = "#64748b";
+  ctx.fillRect(wb.cx - 12, wb.cy - 8, 24, 16);
+  ctx.fillStyle = "#78350f";
+  ctx.fillRect(wb.cx - 8, wb.cy - 2, 16, 6);
   ctx.fillStyle = "#f97316";
-  ctx.beginPath();
-  ctx.arc(wb.cx, wb.cy, 12, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(wb.cx - 6, wb.cy - 8 - flicker * 2, 12, 8);
+  ctx.fillStyle = "#fde047";
+  ctx.fillRect(wb.cx - 3, wb.cy - 6 - flicker * 2, 6, 5);
 
   // Work Stations anchored cleanly to inner wall edges/corners
   Object.keys(BUILDING_HITBOXES).forEach((k) => delete BUILDING_HITBOXES[k]);
   const pad = 22;
   const bw = 96;
-  const bh = 46;
+  const bh = 52;
 
-  drawBuildingBox("lumberjack", "🪓 Lumberjack", wb.left + pad, wb.top + pad, bw, bh, "#713f12", "#f59e0b", `Lv.${game.levels.lumberjack} (${game.workers.lumberjack})`);
+  drawBuildingBox("lumberjack", "🪓 Lumber", wb.left + pad, wb.top + pad, bw, bh, "#713f12", "#f59e0b", `Lv.${game.levels.lumberjack} (${game.workers.lumberjack})`);
   drawBuildingBox("mine", "⛏️ Mine", wb.right - bw - pad, wb.top + pad, bw, bh, "#334155", "#94a3b8", `Lv.${game.levels.mine} (${game.workers.mine})`);
   drawBuildingBox("butcher", "🥩 Butcher", wb.left + pad, wb.bottom - bh - pad, bw, bh, "#7f1d1d", "#f87171", `Lv.${game.levels.butcher} (${game.workers.butcher})`);
   drawBuildingBox("kitchen", "🍲 Kitchen", wb.right - bw - pad, wb.bottom - bh - pad, bw, bh, "#78350f", "#fbbf24", `Lv.${game.levels.kitchen} (${game.workers.kitchen})`);
@@ -269,7 +281,7 @@ function renderGameCanvas(dt = 0.016) {
     drawBuildingBox("camp", "⚔️ Barracks", wb.left + pad, wb.cy - bh / 2, bw, bh, "#1e3a8a", "#60a5fa", `Lv.${game.levels.camp} (${game.workers.camp})`);
   }
   if (game.smithBuilt) {
-    drawBuildingBox("smith", "⚒️ Blacksmith", wb.right - bw - pad, wb.cy - bh / 2, bw, bh, "#4c1d95", "#c084fc", `Lv.${game.levels.smith} (${game.workers.smith})`);
+    drawBuildingBox("smith", "⚒️ Smithy", wb.right - bw - pad, wb.cy - bh / 2, bw, bh, "#4c1d95", "#c084fc", `Lv.${game.levels.smith} (${game.workers.smith})`);
   }
 
   // Support Structures along north inner lane
@@ -280,14 +292,14 @@ function renderGameCanvas(dt = 0.016) {
     northX += 98;
   }
   if (game.reactorBuilt) {
-    drawBuildingBox("reactor", "☢️ Reactor", northX, northY, 88, 40, "#164e63", "#22d3ee", game.reactorFuelTimer > 0 ? "ACTIVE" : "IDLE");
+    drawBuildingBox("reactor", "☢️ Reactor", northX, northY, 88, 40, "#164e63", "#22d3ee", game.reactorFuelTimer > 0 ? "ON" : "IDLE");
     northX += 98;
   }
   if ((game.telescopeLevel || 0) > 0) {
-    drawBuildingBox("telescope", "🔭 Telescope", northX, northY, 94, 40, "#312e81", "#818cf8", `Lv.${game.telescopeLevel}`);
+    drawBuildingBox("telescope", "🔭 Scope", northX, northY, 94, 40, "#312e81", "#818cf8", `Lv.${game.telescopeLevel}`);
   }
 
-  // Homes arranged in a clean, non-overlapping grid around campfire
+  // 16-Bit Houses arranged in a clean, non-overlapping grid around campfire
   const totalHomes = Math.min(24, game.homes || 0);
   const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
   for (let i = 0; i < totalHomes; i++) {
@@ -296,32 +308,20 @@ function renderGameCanvas(dt = 0.016) {
     const hx = wb.cx - ((cols - 1) * 48) / 2 + col * 48 - 18;
     const hy = wb.cy + 46 + row * 42;
     if (hy + 30 < wb.bottom - bh - 28) {
-      ctx.fillStyle = "#92400e";
-      ctx.fillRect(hx, hy, 36, 28);
-      ctx.strokeStyle = "#fde68a";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(hx, hy, 36, 28);
-      ctx.fillStyle = "#fef3c7";
-      ctx.font = "11px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("🏠", hx + 18, hy + 18);
+      if (typeof draw16BitHouse === "function") {
+        draw16BitHouse(ctx, hx, hy, i);
+      }
     }
   }
 
-  // Shrines along south-center lane
+  // 16-Bit Shrines along south-center lane
   const totalShrines = Math.min(12, game.shrines || 0);
   for (let s = 0; s < totalShrines; s++) {
     const sx = wb.cx - ((totalShrines - 1) * 38) / 2 + s * 38 - 14;
     const sy = wb.bottom - bh - 62;
-    ctx.fillStyle = "#581c87";
-    ctx.fillRect(sx, sy, 28, 28);
-    ctx.strokeStyle = "#e879f9";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(sx, sy, 28, 28);
-    ctx.fillStyle = "#fae8ff";
-    ctx.font = "12px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("⛩️", sx + 14, sy + 19);
+    if (typeof draw16BitShrine === "function") {
+      draw16BitShrine(ctx, sx, sy);
+    }
   }
 
   // Traveling Merchant
@@ -330,20 +330,20 @@ function renderGameCanvas(dt = 0.016) {
     const my = wb.cy - 10;
     BUILDING_HITBOXES.merchant = { x: mx - 12, y: my - 12, w: 40, h: 40, label: "Traveling Merchant" };
     if (typeof drawUnitSprite === "function") {
-      drawUnitSprite(ctx, "merchant", Math.floor(performance.now() / 350) % 2, mx + 8, my + 8, 1.2, 1);
+      drawUnitSprite(ctx, "merchant", Math.floor(performance.now() / 350) % 2, mx + 8, my + 8, 1.35, 1);
     }
     ctx.fillStyle = "#fbbf24";
     ctx.font = "bold 10px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("🛒 Merchant", mx + 10, my - 5);
+    ctx.fillText("🛒 Merchant", mx + 10, my - 8);
   }
 
-  // Visual Civilians & Soldiers
-  const animFrame = Math.floor(performance.now() / 320) % 2;
+  // Visual Civilians with Job Uniforms & Tools + Soldiers
+  const animFrame = Math.floor(performance.now() / 300) % 2;
   if (Array.isArray(visualCivilians)) {
     visualCivilians.forEach((c) => {
       if (typeof drawUnitSprite === "function") {
-        drawUnitSprite(ctx, "idle", animFrame, c.x, c.y, 1.1, 1);
+        drawUnitSprite(ctx, c.role || "idle", animFrame, c.x, c.y, 1.35, c.dir || 1);
       }
     });
   }
@@ -351,7 +351,7 @@ function renderGameCanvas(dt = 0.016) {
     const sKey = `soldier_${Math.min(4, game.armorIndex || 0)}`;
     visualSoldiers.forEach((s) => {
       if (typeof drawUnitSprite === "function") {
-        drawUnitSprite(ctx, sKey, animFrame, s.x, s.y, 1.15, 1);
+        drawUnitSprite(ctx, sKey, animFrame, s.x, s.y, 1.4, s.dir || 1);
       }
     });
   }
@@ -364,7 +364,7 @@ function renderGameCanvas(dt = 0.016) {
       const zx = wb.cx + Math.cos(ang) * dist;
       const zy = wb.cy + Math.sin(ang) * dist;
       if (typeof drawUnitSprite === "function") {
-        drawUnitSprite(ctx, z.isBoss ? "boss" : "zombie", animFrame, zx, zy, z.isBoss ? 1.6 : 1.1, Math.cos(ang) > 0 ? -1 : 1);
+        drawUnitSprite(ctx, z.isBoss ? "boss" : "zombie", animFrame, zx, zy, z.isBoss ? 1.9 : 1.35, Math.cos(ang) > 0 ? -1 : 1);
       }
     });
   }
