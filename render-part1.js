@@ -1,451 +1,232 @@
-// render-part1.js - Canvas setup, 16-bit sprites, wall space expansion, combat FX & agent pathing
-const canvas = document.getElementById("kingdom-canvas");
-const ctx = canvas ? canvas.getContext("2d") : null;
+// render-part1.js - Canvas sizing, sprites, expanded courtyard math & animated agents
+const canvas = document.getElementById("game-canvas");
+const ctx = canvas.getContext("2d");
 
-let visualCivs = [];
-let visualBabies = [];
-let visualSoldiers = [];
+let canvasWidth = 1280;
+let canvasHeight = 720;
+let visualAgents = [];
 let visualZombies = [];
-let visualProjectiles = [];
-let visualSlashes = [];
-let floatingNumbers = [];
-let canvasHitboxes = [];
-let localSpriteCache = null;
+let visualBullets = [];
+let visualDrops = [];
+let cameraShakeTimer = 0;
+
+const SPRITES = {};
+const BUILDING_HITBOXES = {};
+const CAMP_HITBOXES = [];
+const NEIGHBOR_HITBOXES = [];
+let selectedCampId = null;
+
+function resizeCanvas() {
+  if (!canvas) return;
+  const parent = canvas.parentElement;
+  if (!parent) return;
+  canvasWidth = parent.clientWidth || window.innerWidth;
+  canvasHeight = parent.clientHeight || window.innerHeight;
+  canvas.width = canvasWidth;
+  canvas.height = canvasHeight;
+}
+window.addEventListener("resize", resizeCanvas);
+
+function createPixelCanvas(w, h, drawFn) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const x = c.getContext("2d");
+  x.imageSmoothingEnabled = false;
+  drawFn(x, w, h);
+  return c;
+}
 
 function buildLocalSprites() {
-  if (localSpriteCache) return localSpriteCache;
-  const cache = {};
-
-  function makeSprite(drawFn) {
-    const c = document.createElement("canvas");
-    c.width = 16;
-    c.height = 16;
-    const g = c.getContext("2d");
-    g.imageSmoothingEnabled = false;
-    drawFn(g);
-    return c;
-  }
-
-  function drawHumanBase(g, shirtColor, hatColor, toolType, frame) {
-    g.fillStyle = "rgba(0,0,0,0.35)";
-    g.fillRect(4, 14, 8, 2);
-    g.fillStyle = "#2b1d14";
-    if (frame === 0) {
-      g.fillRect(5, 11, 2, 4);
-      g.fillRect(9, 11, 2, 4);
-    } else {
-      g.fillRect(4, 11, 2, 3);
-      g.fillRect(10, 12, 2, 3);
-    }
-    g.fillStyle = shirtColor;
-    g.fillRect(5, 6, 6, 5);
-    g.fillStyle = "#f2c6a0";
-    g.fillRect(6, 2, 4, 4);
-    g.fillStyle = "#1b1410";
-    g.fillRect(8, 3, 1, 1);
-    g.fillStyle = hatColor || "#4a2e1b";
-    g.fillRect(5, 1, 6, 2);
-
-    const swing = frame === 1 ? -1 : 0;
-    if (toolType === "axe") {
-      g.fillStyle = "#8a5a36";
-      g.fillRect(11, 5 + swing, 1, 6);
-      g.fillStyle = "#cfd8dc";
-      g.fillRect(12, 4 + swing, 2, 3);
-    } else if (toolType === "pickaxe") {
-      g.fillStyle = "#8a5a36";
-      g.fillRect(11, 5 + swing, 1, 6);
-      g.fillStyle = "#64b5f6";
-      g.fillRect(10, 4 + swing, 4, 1);
-    } else if (toolType === "cleaver") {
-      g.fillStyle = "#e0e0e0";
-      g.fillRect(11, 5 + swing, 3, 3);
-    } else if (toolType === "ladle") {
-      g.fillStyle = "#d7ccc8";
-      g.fillRect(11, 4 + swing, 1, 6);
-      g.fillStyle = "#ffd54f";
-      g.fillRect(11, 3 + swing, 2, 2);
-    } else if (toolType === "wood_sword") {
-      g.fillStyle = "#a1887f";
-      g.fillRect(11, 3 + swing, 2, 7);
-    } else if (toolType === "hammer") {
-      g.fillStyle = "#8a5a36";
-      g.fillRect(11, 5 + swing, 1, 6);
-      g.fillStyle = "#90a4ae";
-      g.fillRect(10, 3 + swing, 4, 3);
-    }
-  }
-
-  const roles = [
-    ["idle", "#d7ccc8", "#5d4037", null],
-    ["lumberjack", "#43a047", "#2e7d32", "axe"],
-    ["mine", "#1e88e5", "#fdd835", "pickaxe"],
-    ["butcher", "#e53935", "#ffffff", "cleaver"],
-    ["kitchen", "#ffb300", "#ffffff", "ladle"],
-    ["camp", "#8e24aa", "#4a148c", "wood_sword"],
-    ["smith", "#fb8c00", "#37474f", "hammer"]
-  ];
-
-  roles.forEach(([role, shirt, hat, tool]) => {
-    cache[`${role}_0`] = makeSprite((g) => drawHumanBase(g, shirt, hat, tool, 0));
-    cache[`${role}_1`] = makeSprite((g) => drawHumanBase(g, shirt, hat, tool, 1));
+  SPRITES.adult = createPixelCanvas(16, 16, (x) => {
+    x.fillStyle = "#f1c27d"; x.fillRect(5, 2, 6, 5);
+    x.fillStyle = "#3b82f6"; x.fillRect(4, 7, 8, 5);
+    x.fillStyle = "#1e293b"; x.fillRect(5, 12, 2, 4); x.fillRect(9, 12, 2, 4);
   });
-
-  cache.baby_0 = makeSprite((g) => {
-    g.fillStyle = "#f48fb1";
-    g.fillRect(5, 9, 6, 5);
-    g.fillStyle = "#f2c6a0";
-    g.fillRect(6, 6, 4, 3);
-    g.fillStyle = "#1b1410";
-    g.fillRect(7, 7, 1, 1);
-    g.fillRect(9, 7, 1, 1);
+  SPRITES.baby = createPixelCanvas(16, 16, (x) => {
+    x.fillStyle = "#f1c27d"; x.fillRect(6, 5, 4, 4);
+    x.fillStyle = "#a855f7"; x.fillRect(5, 9, 6, 4);
+    x.fillStyle = "#334155"; x.fillRect(6, 13, 2, 2); x.fillRect(8, 13, 2, 2);
   });
-  cache.baby_1 = cache.baby_0;
-
-  const armorColors = ["#90a4ae", "#8d6e63", "#cfd8dc", "#4dd0e1", "#76ff03"];
-  armorColors.forEach((col, tier) => {
-    [0, 1].forEach((frame) => {
-      cache[`soldier_${tier}_${frame}`] = makeSprite((g) => {
-        g.fillStyle = "rgba(0,0,0,0.4)";
-        g.fillRect(4, 14, 8, 2);
-        g.fillStyle = "#263238";
-        g.fillRect(frame === 0 ? 5 : 4, 11, 2, 4);
-        g.fillRect(frame === 0 ? 9 : 10, 11, 2, 4);
-        g.fillStyle = col;
-        g.fillRect(5, 6, 6, 5);
-        g.fillStyle = "#f2c6a0";
-        g.fillRect(6, 3, 4, 3);
-        g.fillStyle = col;
-        g.fillRect(5, 1, 6, 2);
-        g.fillStyle = "#ffd54f";
-        g.fillRect(3, 6, 2, 5);
-        g.fillStyle = "#eceff1";
-        g.fillRect(12, 3 - frame, 2, 8);
-      });
-    });
+  SPRITES.soldier = createPixelCanvas(16, 16, (x) => {
+    x.fillStyle = "#94a3b8"; x.fillRect(5, 1, 6, 5);
+    x.fillStyle = "#f1c27d"; x.fillRect(6, 3, 4, 3);
+    x.fillStyle = "#dc2626"; x.fillRect(4, 6, 8, 6);
+    x.fillStyle = "#e2e8f0"; x.fillRect(12, 3, 2, 9);
+    x.fillStyle = "#0f172a"; x.fillRect(5, 12, 2, 4); x.fillRect(9, 12, 2, 4);
   });
-
-  [0, 1].forEach((frame) => {
-    cache[`zombie_${frame}`] = makeSprite((g) => {
-      g.fillStyle = "rgba(0,0,0,0.4)";
-      g.fillRect(4, 14, 8, 2);
-      g.fillStyle = "#2e3b2c";
-      g.fillRect(frame === 0 ? 5 : 4, 11, 2, 4);
-      g.fillRect(frame === 0 ? 9 : 10, 11, 2, 4);
-      g.fillStyle = "#4a5d4e";
-      g.fillRect(5, 6, 6, 5);
-      g.fillStyle = "#689f38";
-      g.fillRect(6, 2, 4, 4);
-      g.fillRect(10, 6 + frame, 4, 2);
-      g.fillStyle = "#ff1744";
-      g.fillRect(8, 3, 1, 1);
-    });
+  SPRITES.zombie = createPixelCanvas(16, 16, (x) => {
+    x.fillStyle = "#4d7c0f"; x.fillRect(5, 2, 6, 5);
+    x.fillStyle = "#dc2626"; x.fillRect(6, 4, 1, 1); x.fillRect(9, 4, 1, 1);
+    x.fillStyle = "#365314"; x.fillRect(4, 7, 8, 5);
+    x.fillStyle = "#1a2e05"; x.fillRect(5, 12, 2, 4); x.fillRect(9, 12, 2, 4);
   });
-
-  cache.boss = makeSprite((g) => {
-    g.fillStyle = "rgba(0,0,0,0.5)";
-    g.fillRect(2, 14, 12, 2);
-    g.fillStyle = "#311b92";
-    g.fillRect(3, 5, 10, 9);
-    g.fillStyle = "#558b2f";
-    g.fillRect(5, 2, 6, 4);
-    g.fillStyle = "#ffd600";
-    g.fillRect(5, 0, 6, 2);
-    g.fillStyle = "#ff1744";
-    g.fillRect(6, 3, 1, 1);
-    g.fillRect(9, 3, 1, 1);
-    g.fillStyle = "#b388ff";
-    g.fillRect(13, 3, 2, 10);
+  SPRITES.boss = createPixelCanvas(24, 24, (x) => {
+    x.fillStyle = "#581c87"; x.fillRect(6, 2, 12, 7);
+    x.fillStyle = "#ef4444"; x.fillRect(8, 5, 2, 2); x.fillRect(14, 5, 2, 2);
+    x.fillStyle = "#3b0764"; x.fillRect(4, 9, 16, 9);
+    x.fillStyle = "#1e1b4b"; x.fillRect(6, 18, 4, 6); x.fillRect(14, 18, 4, 6);
   });
-
-  cache.merchant = makeSprite((g) => {
-    g.fillStyle = "rgba(0,0,0,0.4)";
-    g.fillRect(4, 14, 8, 2);
-    g.fillStyle = "#6a1b9a";
-    g.fillRect(4, 5, 8, 10);
-    g.fillStyle = "#ffb300";
-    g.fillRect(5, 1, 6, 4);
-    g.fillStyle = "#f2c6a0";
-    g.fillRect(6, 3, 4, 2);
-    g.fillStyle = "#8d6e63";
-    g.fillRect(13, 3, 1, 12);
-    g.fillStyle = "#ffee58";
-    g.fillRect(12, 2, 3, 3);
+  SPRITES.merchant = createPixelCanvas(16, 16, (x) => {
+    x.fillStyle = "#f59e0b"; x.fillRect(4, 1, 8, 2);
+    x.fillStyle = "#f1c27d"; x.fillRect(5, 3, 6, 4);
+    x.fillStyle = "#7c2d12"; x.fillRect(4, 7, 8, 5);
+    x.fillStyle = "#1e293b"; x.fillRect(5, 12, 2, 4); x.fillRect(9, 12, 2, 4);
   });
-
-  localSpriteCache = cache;
-  return cache;
 }
 
-// =========================================================
-// WALL EXPANSION & CAMERA ZOOM MATH
-// =========================================================
 function getCameraZoom() {
-  if (!game) return 1.0;
-  const wallTier = game.wallIndex || 0;
-  const teleLvl = game.telescopeLevel || 0;
-  const wallZoom = 1.0 - wallTier * 0.045;
-  const teleZoom = 1.0 - teleLvl * 0.115;
-  return Math.max(0.42, wallZoom * teleZoom);
+  if (!game) return 1;
+  const scopeLvl = game.levels.telescope || 0;
+  const info = typeof getTelescopeTierInfo === "function" ? getTelescopeTierInfo(scopeLvl) : null;
+  const scopeZoom = info ? info.zoom : 1;
+  const wallShrink = 1 - Math.min(0.24, (game.wallIndex || 0) * 0.055);
+  return Math.max(0.18, scopeZoom * wallShrink);
 }
 
-function getWallBounds(W, H) {
-  const zoom = getCameraZoom();
-  const wallTier = game ? (game.wallIndex || 0) : 0;
-  // Each wall upgrade genuinely expands the courtyard footprint (+6% per tier)
-  const baseFrac = 0.64 + wallTier * 0.06;
-  const effFrac = Math.min(0.88, baseFrac * Math.max(0.56, zoom));
-  const ww = W * effFrac;
-  const wh = H * effFrac;
-  const wx = (W - ww) * 0.5;
-  const wy = (H - wh) * 0.5;
-  return { wx, wy, ww, wh, zoom, wallTier };
+function getWallBounds() {
+  const cx = canvasWidth / 2;
+  const cy = canvasHeight / 2;
+  const wallIdx = game ? (game.wallIndex || 0) : 0;
+  const scale = 0.72 + wallIdx * 0.14;
+  const w = Math.min(canvasWidth * 1.35, Math.max(460, canvasWidth * 0.62) * scale);
+  const h = Math.min(canvasHeight * 1.35, Math.max(320, canvasHeight * 0.64) * scale);
+  return {
+    cx,
+    cy,
+    left: cx - w / 2,
+    right: cx + w / 2,
+    top: cy - h / 2,
+    bottom: cy + h / 2,
+    w,
+    h
+  };
 }
 
-function getCampWorldCoords(camp, W, H) {
-  const { ww, wh } = getWallBounds(W, H);
-  const minRadX = ww * 0.5 + 56;
-  const minRadY = wh * 0.5 + 48;
-  const extraTier = (camp.tier || 1) * 18;
-  const campX = Math.max(46, Math.min(W - 46, W * 0.5 + Math.cos(camp.angle) * (minRadX + extraTier)));
-  const campY = Math.max(42, Math.min(H - 42, H * 0.5 + Math.sin(camp.angle) * (minRadY + extraTier)));
-  return { campX, campY };
+function getCampWorldPos(camp, wb) {
+  const angle = camp.angle || 0;
+  const dist = camp.dist || 260;
+  const rx = (wb.w / 2) + dist;
+  const ry = (wb.h / 2) + dist * 0.78;
+  return {
+    x: wb.cx + Math.cos(angle) * rx,
+    y: wb.cy + Math.sin(angle) * ry
+  };
 }
 
-function getPerimeterPoint(t, wx, wy, ww, wh, offsetOut) {
-  const x0 = wx - offsetOut;
-  const y0 = wy - offsetOut;
-  const w = ww + offsetOut * 2;
-  const h = wh + offsetOut * 2;
-  const perim = 2 * (w + h);
-  let d = (((t % 1) + 1) % 1) * perim;
-  if (d < w) return { x: x0 + d, y: y0, dir: 1 };
-  d -= w;
-  if (d < h) return { x: x0 + w, y: y0 + d, dir: 1 };
-  d -= h;
-  if (d < w) return { x: x0 + w - d, y: y0 + h, dir: -1 };
-  d -= w;
-  return { x: x0, y: y0 + h - d, dir: -1 };
+function getNeighborWorldPos(idx, wb) {
+  const angles = [-2.45, -0.68, 2.45, 0.68, -1.57, 1.57, -2.9, 0.25];
+  const ang = angles[idx % angles.length] + Math.floor(idx / angles.length) * 0.35;
+  const ring = Math.floor(idx / angles.length);
+  const rx = (wb.w / 2) + 460 + ring * 240;
+  const ry = (wb.h / 2) + 370 + ring * 190;
+  return {
+    x: wb.cx + Math.cos(ang) * rx,
+    y: wb.cy + Math.sin(ang) * ry
+  };
 }
 
-function spawnCampRaidSlash(tx, ty, dmg, isPlayerHit) {
-  visualSlashes.push({ x: tx + (Math.random() - 0.5) * 18, y: ty + (Math.random() - 0.5) * 14, life: 0.3, maxLife: 0.3 });
-  floatingNumbers.push({
-    x: tx + (Math.random() - 0.5) * 20,
-    y: ty - 16,
-    text: `-${Math.max(1, Math.round(dmg))}`,
-    color: isPlayerHit ? "#4dd0e1" : "#ff5252",
-    life: 0.9
-  });
-}
-
-function spawnCombatVisuals(towerDps, soldierDps) {
-  if (!canvas || !game || !game.isNight) return;
-  const W = canvas.width || 900;
-  const H = canvas.height || 620;
-  const { wx, wy, ww, wh } = getWallBounds(W, H);
-
-  const target = visualZombies.length > 0
-    ? visualZombies[Math.floor(Math.random() * visualZombies.length)]
-    : { x: 0.5, y: 0.08 };
-
-  const tx = target.x * W;
-  const ty = target.y * H;
-
-  if (towerDps > 0 && game.towers > 0) {
-    const corners = [
-      [wx, wy],
-      [wx + ww, wy],
-      [wx, wy + wh],
-      [wx + ww, wy + wh]
-    ];
-    const [sx, sy] = corners[Math.floor(Math.random() * Math.min(4, game.towers))];
-    visualProjectiles.push({ x: sx, y: sy, tx, ty, life: 0.35, maxLife: 0.35 });
-    floatingNumbers.push({
-      x: tx + (Math.random() - 0.5) * 16,
-      y: ty - 14,
-      text: `-${Math.max(1, Math.round(towerDps * 0.75))}`,
-      color: "#ffd54f",
-      life: 0.85
-    });
+function triggerCameraShake(dur = 0.25) {
+  if (settings && settings.screenShake) {
+    cameraShakeTimer = Math.max(cameraShakeTimer, dur);
   }
+}
 
-  if (soldierDps > 0 && visualSoldiers.length > 0) {
-    const s = visualSoldiers[Math.floor(Math.random() * visualSoldiers.length)];
-    visualSlashes.push({ x: s.x * W, y: s.y * H, life: 0.28, maxLife: 0.28 });
-    floatingNumbers.push({
-      x: tx + (Math.random() - 0.5) * 18,
-      y: ty - 22,
-      text: `-${Math.max(1, Math.round(soldierDps * 0.75))}`,
-      color: "#4dd0e1",
-      life: 0.85
-    });
+function spawnLootDrops(x, y, resObj) {
+  if (!resObj) return;
+  const icons = {
+    wood: "🪵", stone: "🪨", coal: "⚫", rawMeat: "🥩", meals: "🍲",
+    iron: "⛓️", copper: "🥉", diamond: "💎", uranium: "☢️", plutonium: "⚛️"
+  };
+  let offset = 0;
+  for (const [k, v] of Object.entries(resObj)) {
+    if (v > 0) {
+      visualDrops.push({
+        x: x + offset * 14,
+        y: y - 8,
+        text: `+${Math.round(v)} ${icons[k] || k}`,
+        life: 1.8
+      });
+      offset++;
+    }
   }
 }
 
 function syncVisualAgents(dt) {
   if (!game) return;
-  const simDt = isPaused ? 0 : dt * gameSpeed;
-  const W = canvas && canvas.width ? canvas.width : 900;
-  const H = canvas && canvas.height ? canvas.height : 620;
-  const { wx, wy, ww, wh } = getWallBounds(W, H);
+  const wb = getWallBounds();
+  const desiredCount = Math.min(85, (game.adults || 0) + (game.babies || 0) + (game.soldiers || 0));
 
-  while (visualCivs.length < game.civilians) {
-    visualCivs.push({ x: 0.5, y: 0.5, role: "idle", phase: Math.random() * 6, dir: 1, sheltered: false });
+  while (visualAgents.length < desiredCount) {
+    visualAgents.push({
+      x: wb.cx + (Math.random() - 0.5) * (wb.w * 0.5),
+      y: wb.cy + (Math.random() - 0.5) * (wb.h * 0.5),
+      tx: wb.cx,
+      ty: wb.cy,
+      role: "adult",
+      timer: Math.random() * 2
+    });
   }
-  while (visualCivs.length > game.civilians) visualCivs.pop();
-
-  const roles = [];
-  ["lumberjack", "mine", "butcher", "kitchen", "camp", "smith"].forEach((r) => {
-    for (let i = 0; i < (game.workers[r] || 0); i++) roles.push(r);
-  });
-  while (roles.length < visualCivs.length) roles.push("idle");
-
-  const stationTargets = {
-    idle: { x: 0.5, y: (wy + wh * 0.54) / H },
-    lumberjack: { x: (wx + ww * 0.13) / W, y: (wy + wh * 0.18) / H },
-    mine: { x: (wx + ww * 0.87) / W, y: (wy + wh * 0.18) / H },
-    butcher: { x: (wx + ww * 0.13) / W, y: (wy + wh * 0.82) / H },
-    kitchen: { x: (wx + ww * 0.87) / W, y: (wy + wh * 0.82) / H },
-    camp: { x: (wx + ww * 0.34) / W, y: (wy + wh * 0.85) / H },
-    smith: { x: (wx + ww * 0.66) / W, y: (wy + wh * 0.85) / H }
-  };
-
-  visualCivs.forEach((c, i) => {
-    c.role = roles[i];
-    c.phase += simDt * 4;
-    let tx, ty;
-    if (game.isNight) {
-      const homeIdx = i % Math.max(1, game.homes);
-      const cols = Math.min(5, 3 + (game.wallIndex || 0));
-      const col = homeIdx % cols;
-      const row = Math.floor(homeIdx / cols);
-      tx = (wx + ww * 0.5 + (col - (cols - 1) * 0.5) * (ww * 0.13)) / W;
-      ty = (wy + wh * 0.36 + row * (wh * 0.12)) / H;
-      c.sheltered = Math.hypot(tx - c.x, ty - c.y) < 0.025;
-    } else {
-      c.sheltered = false;
-      const t = stationTargets[c.role] || stationTargets.idle;
-      tx = t.x + Math.cos(c.phase * 0.5 + i) * 0.012;
-      ty = t.y + Math.sin(c.phase * 0.4 + i) * 0.012;
-    }
-    const dx = tx - c.x;
-    if (Math.abs(dx) > 0.001) c.dir = dx >= 0 ? 1 : -1;
-    c.x += dx * Math.min(1, simDt * 2.5);
-    c.y += (ty - c.y) * Math.min(1, simDt * 2.5);
-  });
-
-  while (visualBabies.length < game.babies) visualBabies.push({ phase: Math.random() * 6, x: 0.5, y: 0.28 });
-  while (visualBabies.length > game.babies) visualBabies.pop();
-  visualBabies.forEach((b, i) => {
-    b.phase += simDt * 2.5;
-    b.x = 0.5 + Math.cos(b.phase + i) * 0.018;
-    b.y = (wy + wh * 0.13) / H + Math.sin(b.phase + i) * 0.01;
-  });
-
-  // Soldiers: patrol perimeter OR march to active camp raid
-  while (visualSoldiers.length < game.soldiers) {
-    visualSoldiers.push({ t: Math.random(), dir: 1, x: 0.5, y: (wy - 16) / H });
+  if (visualAgents.length > desiredCount) {
+    visualAgents.length = desiredCount;
   }
-  while (visualSoldiers.length > game.soldiers) visualSoldiers.pop();
 
+  let sLeft = Math.min(35, game.soldiers || 0);
+  let bLeft = Math.min(15, game.babies || 0);
   const raid = game.activeRaid;
-  const targetCamp = raid ? (game.abandonedCamps || []).find((c) => c.id === raid.campId) : null;
+  let raidTarget = null;
+  if (raid && raid.campId) {
+    const camp = (game.abandonedCamps || []).find(c => c.id === raid.campId);
+    if (camp) raidTarget = getCampWorldPos(camp, wb);
+  }
 
-  if (raid && targetCamp && !game.isNight && visualSoldiers.length > 0) {
-    const { campX, campY } = getCampWorldCoords(targetCamp, W, H);
-    const goalX = campX / W;
-    const goalY = (campY + 10) / H;
-    let arrivedCount = 0;
-
-    visualSoldiers.forEach((s, idx) => {
-      const spreadAngle = (idx / Math.max(1, visualSoldiers.length)) * Math.PI * 2;
-      const tx = goalX + Math.cos(spreadAngle) * 0.022;
-      const ty = goalY + Math.sin(spreadAngle) * 0.018;
-      const dx = tx - s.x;
-      const dy = ty - s.y;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist > 0.014) {
-        s.dir = dx >= 0 ? 1 : -1;
-        const step = Math.min(dist, simDt * 0.16);
-        s.x += (dx / dist) * step;
-        s.y += (dy / dist) * step;
-      } else {
-        s.dir = campX >= s.x * W ? 1 : -1;
-        arrivedCount++;
-      }
-    });
-
-    if (raid.phase === "marching" && arrivedCount >= Math.max(1, Math.ceil(visualSoldiers.length * 0.7))) {
-      raid.phase = "fighting";
-      raid.combatTick = 0;
-      game.lastLog = `⚔ Soldiers reached ${targetCamp.name} and engaged the zombies!`;
+  for (let i = 0; i < visualAgents.length; i++) {
+    const a = visualAgents[i];
+    if (sLeft > 0) {
+      a.role = "soldier";
+      sLeft--;
+    } else if (bLeft > 0) {
+      a.role = "baby";
+      bLeft--;
+    } else {
+      a.role = "adult";
     }
-  } else {
-    visualSoldiers.forEach((s, idx) => {
-      const baseT = (idx / Math.max(1, visualSoldiers.length)) + performance.now() * 0.000035;
-      const pt = getPerimeterPoint(baseT, wx, wy, ww, wh, 16);
-      const tx = pt.x / W;
-      const ty = pt.y / H;
-      const dx = tx - s.x;
-      const dy = ty - s.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 0.04) {
-        s.dir = dx >= 0 ? 1 : -1;
-        s.x += (dx / dist) * Math.min(dist, simDt * 0.22);
-        s.y += (dy / dist) * Math.min(dist, simDt * 0.22);
+
+    a.timer -= dt;
+    if (a.role === "soldier" && raidTarget && raid && raid.phase !== "done") {
+      const ang = (i * 1.1) % (Math.PI * 2);
+      const radius = raid.phase === "fighting" ? 26 : 18;
+      a.tx = raidTarget.x + Math.cos(ang + performance.now() * 0.004) * radius;
+      a.ty = raidTarget.y + Math.sin(ang + performance.now() * 0.004) * radius;
+    } else if (a.timer <= 0) {
+      a.timer = 1.8 + Math.random() * 2.5;
+      if (a.role === "soldier") {
+        const side = i % 4;
+        const pad = 26;
+        if (side === 0) { a.tx = wb.left + Math.random() * wb.w; a.ty = wb.top - pad; }
+        else if (side === 1) { a.tx = wb.left + Math.random() * wb.w; a.ty = wb.bottom + pad; }
+        else if (side === 2) { a.tx = wb.left - pad; a.ty = wb.top + Math.random() * wb.h; }
+        else { a.tx = wb.right + pad; a.ty = wb.top + Math.random() * wb.h; }
       } else {
-        s.x = tx;
-        s.y = ty;
-        s.dir = pt.dir;
+        a.tx = wb.left + 44 + Math.random() * Math.max(40, wb.w - 88);
+        a.ty = wb.top + 44 + Math.random() * Math.max(40, wb.h - 88);
       }
-    });
-  }
-
-  const desiredZ = game.isNight ? Math.min(35, Math.ceil(game.nightZombieHp / 15)) : 0;
-  while (visualZombies.length < desiredZ) {
-    const side = Math.floor(Math.random() * 4);
-    visualZombies.push({
-      x: side === 2 ? 0.02 : side === 3 ? 0.98 : 0.1 + Math.random() * 0.8,
-      y: side === 0 ? 0.02 : side === 1 ? 0.98 : 0.1 + Math.random() * 0.8,
-      wobble: Math.random() * 6,
-      dir: 1
-    });
-  }
-  while (visualZombies.length > desiredZ) visualZombies.pop();
-
-  const marginOut = game.wallHp > 0 ? 28 : 0;
-  const minX = Math.max(0.02, (wx - marginOut) / W);
-  const maxX = Math.min(0.98, (wx + ww + marginOut) / W);
-  const minY = Math.max(0.02, (wy - marginOut) / H);
-  const maxY = Math.min(0.98, (wy + wh + marginOut) / H);
-
-  visualZombies.forEach((z) => {
-    z.wobble += simDt * 6;
-    const tx = z.x < minX ? minX : z.x > maxX ? maxX : z.x;
-    const ty = z.y < minY ? minY : z.y > maxY ? maxY : z.y;
-    const dx = tx - z.x;
-    const dy = ty - z.y;
-    const d = Math.hypot(dx, dy);
-    if (d > 0.004) {
-      z.dir = dx >= 0 ? 1 : -1;
-      z.x += (dx / d) * simDt * 0.055;
-      z.y += (dy / d) * simDt * 0.055;
     }
-  });
 
-  for (let i = visualProjectiles.length - 1; i >= 0; i--) {
-    visualProjectiles[i].life -= simDt;
-    if (visualProjectiles[i].life <= 0) visualProjectiles.splice(i, 1);
+    const dx = a.tx - a.x;
+    const dy = a.ty - a.y;
+    const dist = Math.hypot(dx, dy);
+    const speed = (a.role === "soldier" && raidTarget) ? 145 : 46;
+    if (dist > 2) {
+      a.x += (dx / dist) * Math.min(dist, speed * dt);
+      a.y += (dy / dist) * Math.min(dist, speed * dt);
+    }
   }
-  for (let i = visualSlashes.length - 1; i >= 0; i--) {
-    visualSlashes[i].life -= simDt;
-    if (visualSlashes[i].life <= 0) visualSlashes.splice(i, 1);
+
+  for (let i = visualDrops.length - 1; i >= 0; i--) {
+    visualDrops[i].y -= 18 * dt;
+    visualDrops[i].life -= dt;
+    if (visualDrops[i].life <= 0) visualDrops.splice(i, 1);
   }
-  for (let i = floatingNumbers.length - 1; i >= 0; i--) {
-    floatingNumbers[i].life -= simDt;
-    floatingNumbers[i].y -= simDt * 24;
-    if (floatingNumbers[i].life <= 0) floatingNumbers.splice(i, 1);
-  }
+  if (cameraShakeTimer > 0) cameraShakeTimer = Math.max(0, cameraShakeTimer - dt);
 }
