@@ -1,7 +1,4 @@
-// data-part2.js - Supabase REST Leaderboard, Offline Earnings (÷ 100), Camps, Save State & Economy Helpers
-
-const SUPABASE_URL = "https://ykqysczfjdgmknmtpajw.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_hhWfM0PSWiahVeAG8EtWmg_l3UGgiyP";
+// data-part2.js - Supabase REST Leaderboard, Offline Earnings (÷ 100), Save State & Economy Helpers
 
 function getDefaultLeaderboardData() {
   return {
@@ -254,7 +251,7 @@ function computeAndApplyOfflineEarnings(state) {
   if (rawElapsedSec < 60) return null;
 
   const cappedSec = Math.min(86400, rawElapsedSec);
-  const offlineSimSec = cappedSec / 100; // Earnings divided by 100 while away
+  const offlineSimSec = cappedSec / 100;
 
   const happyMult = Math.max(0.25, (state.happiness || 80) / 100);
   const gains = {};
@@ -295,7 +292,6 @@ function computeAndApplyOfflineEarnings(state) {
     }
   }
 
-  // Patrolling soldiers scavenge small amounts of wood, stone, iron & meals at 1/100th speed
   if ((state.soldiers || 0) > 0) {
     const patrolPower = state.soldiers * (1 + (state.armorIndex || 0) * 0.4) * offlineSimSec;
     addGain("wood", patrolPower * 0.14);
