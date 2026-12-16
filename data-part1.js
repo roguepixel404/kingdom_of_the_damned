@@ -1,22 +1,8 @@
-// data-part1.js - Supabase REST config, core constants, tiers & economy helpers
+// data-part1.js - Core constants, tiers, economy helpers & state defaults
 const SETTINGS_KEY = "kotd_settings_v1";
 const SAVE_KEY = "kotd_kingdom_save_v6";
 const MUSIC_STATE_KEY = "kotd_music_state_v1";
 const LEADERBOARD_KEY = "kotd_leaderboard_v1";
-
-// =========================================================
-// SUPABASE CONFIG (NATIVE PUBLISHABLE KEY)
-// =========================================================
-const SUPABASE_URL = "https://ykqysczfjdgmknmtpajw.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_hhWfM0PSWiahVeAG8EtWmg_l3UGgiyP";
-
-function sbHeaders(extra = {}) {
-  return {
-    apikey: SUPABASE_ANON_KEY,
-    "Content-Type": "application/json",
-    ...extra
-  };
-}
 
 const DAY_DURATION = 600;
 const NIGHT_DURATION = 300;
@@ -49,10 +35,10 @@ const MINE_TIERS = [
 
 const WALL_TIERS = [
   { tier: "Wood",      maxHp: 100,  desc: "Survives 100 zombie hits.", cost: null },
-  { tier: "Stone",     maxHp: 500,  desc: "Survives 500 zombie hits & expands courtyard space.", cost: { wood: 60, stone: 50 } },
-  { tier: "Iron",      maxHp: 1000, desc: "Survives 1,000 zombie hits & expands courtyard space.", cost: { stone: 120, iron: 35 } },
-  { tier: "Diamond",   maxHp: 2500, desc: "Survives 2,500 zombie hits & expands courtyard space.", cost: { iron: 80, copper: 50, diamond: 20 } },
-  { tier: "Plutonium", maxHp: 5000, desc: "MAX WALL: Survives 5,000 zombie hits & max courtyard space.", cost: { diamond: 45, uranium: 20, plutonium: 10 } }
+  { tier: "Stone",     maxHp: 500,  desc: "Survives 500 zombie hits. Expands courtyard space.", cost: { wood: 60, stone: 50 } },
+  { tier: "Iron",      maxHp: 1000, desc: "Survives 1,000 zombie hits. Expands courtyard space.", cost: { stone: 120, iron: 35 } },
+  { tier: "Diamond",   maxHp: 2500, desc: "Survives 2,500 zombie hits. Expands courtyard space.", cost: { iron: 80, copper: 50, diamond: 20 } },
+  { tier: "Plutonium", maxHp: 5000, desc: "MAX WALL: Survives 5,000 zombie hits & massive courtyard.", cost: { diamond: 45, uranium: 20, plutonium: 10 } }
 ];
 
 const ARMOR_TIERS = [
@@ -83,12 +69,12 @@ const BUILDING_DEFS = {
   },
   butcher: {
     name: "Butcher",
-    desc: "Hunts Raw Meat during daylight (+25%/lv). Raw Meat spoils faster if left uncooked!",
+    desc: "Hunts Raw Meat during daylight (+25%/lv). Raw Meat spoils quickly if not cooked!",
     upgradeCost: (l) => ({ wood: 30 * l, stone: 25 * l })
   },
   kitchen: {
     name: "Kitchen",
-    desc: "Cooks 1 Raw Meat + 1 Coal into 1 Meal during daylight (Meals spoil much slower than Raw Meat).",
+    desc: "Cooks 1 Raw Meat + 1 Coal into 1 Meal during daylight. Meals spoil much slower than Raw Meat.",
     upgradeCost: (l) => ({ wood: 40 * l, stone: 30 * l, coal: 15 * l })
   },
   camp: {
@@ -98,7 +84,7 @@ const BUILDING_DEFS = {
   },
   smith: {
     name: "Blacksmith",
-    desc: "Forges & maintains Soldier Armor (+15% Soldier DPS/lv). Workers add +5% DPS (night & raids) and slowly repair the Wall during daylight!",
+    desc: "Forges Armor (+15% Soldier DPS/lv). Workers add +5% Soldier DPS each & slowly repair Wall HP during daylight.",
     upgradeCost: (l) => ({ wood: 55 * l, stone: 45 * l, coal: 20 * l, iron: l >= 2 ? 15 * (l - 1) : 0 })
   }
 };
@@ -114,120 +100,109 @@ const MERCHANT_TRADES = [
   { id: "relic_morale_banner", title: "Relic: Ancient Morale Banner", desc: "PERMANENT: Boosts Kingdom Happiness & Efficiency by +10%.", cost: { copper: 20, diamond: 6 }, give: { relic: "moraleBanner" }, oneTime: true }
 ];
 
-function canAfford(c) {
-  return c && game && Object.entries(c).every(([k, v]) => v <= 0 || (game.resources[k] || 0) >= v);
+function generateAbandonedCamps(maxTier, existingCamps = []) {
+  const camps = existingCamps.filter((c) => !c.cleared);
+  const targetCount = Math.min(8, 2 + maxTier * 2);
+  const campNames = [
+    "Collapsed Logging Outpost",
+    "Overgrown Roadside Camp",
+    "Abandoned Miner's Shack",
+    "Ruined Watchpost",
+    "Shattered Caravan",
+    "Forgotten Bunker",
+    "Old Quarry Encampment",
+    "Cursed Border Ruins"
+  ];
+
+  let attempts = 0;
+  while (camps.length < targetCount && attempts < 50) {
+    attempts++;
+    const tier = Math.min(maxTier, 1 + Math.floor(Math.random() * maxTier));
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 0.36 + tier * 0.03 + Math.random() * 0.025;
+
+    if (camps.some((c) => Math.abs(c.angle - angle) < 0.45 && Math.abs(c.dist - dist) < 0.08)) continue;
+
+    const zHp = 35 + tier * 40 + Math.floor(Math.random() * 25);
+    const zCount = 2 + tier * 2;
+    const survivors = Math.random() < (0.45 + tier * 0.1) ? (tier >= 3 && Math.random() < 0.4 ? 2 : 1) : 0;
+
+    const loot = {
+      wood: 25 * tier + Math.floor(Math.random() * 20),
+      stone: 20 * tier + Math.floor(Math.random() * 15),
+      meals: 4 + tier * 3
+    };
+    if (tier >= 2) loot.iron = 8 * tier + Math.floor(Math.random() * 8);
+    if (tier >= 2) loot.copper = 6 * tier + Math.floor(Math.random() * 6);
+    if (tier >= 3) loot.diamond = 3 + tier * 2;
+    if (tier >= 4) loot.uranium = 2 + Math.floor(Math.random() * 3);
+
+    camps.push({
+      id: `camp_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
+      name: campNames[Math.floor(Math.random() * campNames.length)],
+      tier,
+      angle,
+      dist,
+      enemyHp: zHp,
+      enemyMaxHp: zHp,
+      enemies: zCount,
+      survivors,
+      loot,
+      cleared: false
+    });
+  }
+  return camps;
 }
-function spendCost(c) {
-  if (c && game) Object.entries(c).forEach(([k, v]) => { if (v > 0) game.resources[k] -= v; });
-}
-function formatCost(c) {
-  if (!c) return "MAX";
-  const names = {
-    wood: "Wood", stone: "Stone", coal: "Coal", iron: "Iron",
-    copper: "Copper", diamond: "Diamond", uranium: "Uranium",
-    plutonium: "Plutonium", rawMeat: "Raw Meat", meals: "Meals"
+
+function defaultGameState() {
+  return {
+    runId: `run_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
+    lastSavedAt: Date.now(),
+    day: 1,
+    isNight: false,
+    phaseTimer: DAY_DURATION,
+    civilians: 5,
+    babies: 0,
+    babyGrowList: [],
+    soldiers: 0,
+    soldierHpPool: 0,
+    trainProgress: 0,
+    homes: 2,
+    shrines: 0,
+    towers: 0,
+    telescopeLevel: 0,
+    abandonedCamps: [],
+    activeRaid: null,
+    hospitalBuilt: false,
+    hospitalLevel: 1,
+    reproProgress: 0,
+    reactorBuilt: false,
+    reactorFuelTimer: 0,
+    campBuilt: false,
+    smithBuilt: false,
+    armorIndex: 0,
+    happiness: 80,
+    relics: { turretCore: false, moraleBanner: false },
+    merchantHere: true,
+    merchantTrades: [],
+    resources: {
+      wood: 45, stone: 25, coal: 12, iron: 0, copper: 0,
+      diamond: 0, uranium: 0, plutonium: 0, rawMeat: 10, meals: 10
+    },
+    wallIndex: 0,
+    wallHp: 100,
+    workers: { lumberjack: 0, mine: 0, butcher: 0, kitchen: 0, camp: 0, smith: 0 },
+    levels: { lumberjack: 1, mine: 1, butcher: 1, kitchen: 1, camp: 1, smith: 1 },
+    nightZombieHp: 0,
+    nightZombieMaxHp: 0,
+    isBossNight: false,
+    bossHp: 0,
+    bossMaxHp: 0,
+    infectionTimer: 0,
+    enemiesDefeated: 0,
+    bossesDefeated: 0,
+    peakPop: 5,
+    runRecorded: false,
+    lastLog: "Outpost founded! Build a Telescope Tower to scout Abandoned Camps in the wilderness."
   };
-  return Object.entries(c)
-    .filter(([, v]) => v > 0)
-    .map(([k, v]) => `${v} ${names[k] || k}`)
-    .join(", ");
-}
-
-function rollMerchantTrades() {
-  const pool = [...MERCHANT_TRADES];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, 4).map((t) => t.id);
-}
-
-const getAssignedCount = () => (game ? Object.values(game.workers).reduce((a, b) => a + b, 0) : 0);
-const getIdleCount = () => (game ? Math.max(0, game.civilians - getAssignedCount()) : 0);
-const getTotalPop = () => (game ? game.civilians + game.babies + game.soldiers : 0);
-const formatTime = (sec) => {
-  const s = Math.max(0, Math.ceil(sec));
-  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-};
-
-const getHomeCost = () => {
-  const x = Math.max(0, (game ? game.homes : 2) - 2);
-  return { wood: 45 + x * 25, stone: 25 + x * 15 };
-};
-const getShrineCost = () => {
-  const s = game ? (game.shrines || 0) : 0;
-  return { stone: 35 + s * 25, copper: 12 + s * 10 };
-};
-const getTowerCost = () => {
-  const t = game ? game.towers : 0;
-  return { wood: 55 + t * 30, stone: 45 + t * 25, iron: t >= 2 ? 15 * (t - 1) : 0 };
-};
-const getTelescopeCost = () => {
-  const lvl = game ? (game.telescopeLevel || 0) : 0;
-  if (lvl >= TELESCOPE_TIERS.length) return null;
-  return TELESCOPE_TIERS[lvl].cost;
-};
-const getHospitalCost = () =>
-  !game || !game.hospitalBuilt
-    ? { wood: 80, stone: 60, coal: 20 }
-    : { wood: 70 * game.hospitalLevel, stone: 60 * game.hospitalLevel, iron: 20 * game.hospitalLevel };
-const getReactorBuildCost = () => ({ stone: 140, copper: 45, diamond: 12, uranium: 4 });
-const getCampBuildCost = () => ({ wood: 65, stone: 45 });
-const getSmithBuildCost = () => ({ wood: 70, stone: 55, coal: 25 });
-
-function getWallRepairCost() {
-  if (!game) return null;
-  const miss = Math.max(0, WALL_TIERS[game.wallIndex].maxHp - game.wallHp);
-  if (miss <= 0) return null;
-  if (game.wallIndex === 0) return { wood: Math.max(5, Math.ceil(miss * 0.2)) };
-  if (game.wallIndex === 1) return { stone: Math.max(5, Math.ceil(miss * 0.1)) };
-  return { iron: Math.max(2, Math.ceil(miss * 0.03)) };
-}
-
-function calculateHappiness() {
-  if (!game) return 80;
-  let score = 55;
-  const maxPop = game.homes * 4;
-  const pop = getTotalPop();
-  if (maxPop > pop) score += Math.min(15, (maxPop - pop) * 3);
-  if (game.resources.meals >= pop) score += 10;
-  else if (game.resources.meals <= 0) score -= 20;
-
-  const wallMax = WALL_TIERS[game.wallIndex].maxHp;
-  if (game.wallHp >= wallMax * 0.8) score += 8;
-  else if (game.wallHp <= 0) score -= 18;
-
-  if (game.hospitalBuilt) score += 5;
-  if (game.soldiers > 0) score += Math.min(8, game.soldiers * 2);
-  score += (game.shrines || 0) * 6;
-  if (game.relics && game.relics.moraleBanner) score += 10;
-
-  return Math.max(10, Math.min(100, Math.round(score)));
-}
-
-function getEfficiencyMult() {
-  if (!game) return 1;
-  const happyMult = calculateHappiness() / 100;
-  const reactorMult = (game.reactorFuelTimer || 0) > 0 ? 1.3 : 1.0;
-  return happyMult * reactorMult;
-}
-
-function getBuildingRateSummary(key) {
-  if (!game) return "";
-  if (key === "camp" && !game.campBuilt) return "Locked — Build Training Camp first";
-  if (key === "smith" && !game.smithBuilt) return "Locked — Build Blacksmith first";
-  const l = game.levels[key];
-  const m = (1 + (l - 1) * 0.25) * getEfficiencyMult();
-  if (key === "lumberjack") return `${(0.25 * m).toFixed(2)} Wood/s per worker`;
-  if (key === "mine") return `${MINE_TIERS[l - 1].name} (${(0.18 * getEfficiencyMult()).toFixed(2)} Stone, ${(0.20 * getEfficiencyMult()).toFixed(2)} Coal/s)`;
-  if (key === "butcher") return `${(0.22 * m).toFixed(2)} Raw Meat/s per worker (spoils fast!)`;
-  if (key === "kitchen") return `1 Meat + 1 Coal → 1 Meal (${(0.24 * m).toFixed(2)}/s)`;
-  if (key === "camp") return `Trains Soldier every ${Math.max(8, Math.round((22 - (l - 1) * 3) / Math.max(0.2, getEfficiencyMult())))}s`;
-  if (key === "smith") {
-    const w = game.workers.smith || 0;
-    const dpsPct = (l - 1) * 15 + w * 5;
-    const repRate = (w * 0.6 * getEfficiencyMult()).toFixed(1);
-    return `+${dpsPct}% Soldier DPS · Repairs ${repRate} Wall HP/s`;
-  }
-  return "";
 }
