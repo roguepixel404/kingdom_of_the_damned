@@ -5,214 +5,298 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kingdom of the Damned</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=11" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0b0c10;
+      color: #f3e9d2;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+    }
+    .screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+    }
+    .screen.active {
+      display: flex !important;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    #screen-game.active {
+      display: block !important;
+    }
+    #world-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: #141a14;
+    }
+    .menu-card {
+      background: rgba(18, 20, 28, 0.94);
+      border: 2px solid #c99a45;
+      border-radius: 12px;
+      padding: 28px 36px;
+      text-align: center;
+      max-width: 480px;
+      width: 90%;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
+    }
+    .menu-btn {
+      display: block;
+      width: 100%;
+      margin: 10px 0;
+      padding: 12px 18px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #f8efd4;
+      background: linear-gradient(180deg, #2b2620, #1a1612);
+      border: 1px solid #c99a45;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .menu-btn:hover {
+      background: linear-gradient(180deg, #3e3529, #262018);
+      border-color: #f5c663;
+    }
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.active {
+      display: flex !important;
+    }
+    .modal-box {
+      background: #161822;
+      border: 2px solid #c99a45;
+      border-radius: 12px;
+      padding: 24px 28px;
+      max-width: 460px;
+      width: 90%;
+      color: #f3e9d2;
+    }
+  </style>
 </head>
 <body>
-  <div id="screen-title" class="screen active" onclick="if(typeof enterMainMenuFromTitle==='function'){enterMainMenuFromTitle();}else{this.classList.remove('active');document.getElementById('screen-menu').classList.add('active');}">
-    <div class="title-bg-glow"></div>
-    <div class="title-content">
-      <div class="title-crest">👑⚔️🔥</div>
-      <h1 class="game-title">KINGDOM OF THE DAMNED</h1>
-      <p class="game-subtitle">Survive the Endless Nights. Defend the Last Flame.</p>
-      <div id="title-start-prompt" class="blink-prompt">CLICK ANYWHERE TO START</div>
-    </div>
-  </div>
 
-  <div id="screen-menu" class="screen">
-    <div class="menu-container">
-      <div class="menu-header">
-        <span class="menu-crown">👑</span>
-        <h2>KINGDOM OF THE DAMNED</h2>
-        <p id="menu-player-badge" class="player-badge">Ruler: Unclaimed</p>
-      </div>
-      <div class="menu-buttons">
-        <button id="btn-continue" class="btn-primary btn-continue hidden" onclick="if(typeof continueSavedGame==='function'){continueSavedGame();}else if(typeof loadSaveGame==='function'){loadSaveGame();}">▶ Play Existing Kingdom</button>
-        <button id="btn-new-game" class="btn-primary" onclick="if(typeof startNewGame==='function'){startNewGame();}">⚔️ New Game</button>
-        <button id="btn-achievements" class="btn-secondary" onclick="if(typeof openAchievements==='function'){openAchievements();}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-achievements').classList.add('active');}">🏅 Achievements</button>
-        <button id="btn-leaderboard" class="btn-secondary" onclick="if(typeof openLeaderboardWithGate==='function'){openLeaderboardWithGate();}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-leaderboard').classList.add('active');}">🏆 Hall of the Damned</button>
-        <button id="btn-instructions" class="btn-secondary" onclick="if(typeof openInstructions==='function'){openInstructions();}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-instructions').classList.add('active');}">📜 Instructions</button>
-        <button id="btn-settings" class="btn-secondary" onclick="if(typeof openSettings==='function'){openSettings();}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-settings').classList.add('active');}">⚙️ Settings</button>
-      </div>
+  <!-- TITLE SCREEN -->
+  <section id="screen-title" class="screen active" onclick="showScreen('screen-menu')">
+    <div style="text-align:center; cursor:pointer; user-select:none;">
+      <div style="font-size:14px; letter-spacing:4px; color:#c99a45; margin-bottom:10px;">SURVIVE THE ENDLESS NIGHT</div>
+      <h1 style="font-size:46px; margin:0 0 18px; color:#f7d788; text-shadow:0 4px 20px rgba(0,0,0,0.9);">KINGDOM OF THE DAMNED</h1>
+      <div id="title-start-prompt" style="font-size:18px; letter-spacing:2px; color:#e5dec9; animation:pulse 1.6s infinite;">CLICK ANYWHERE TO START</div>
     </div>
-  </div>
+  </section>
 
-  <div id="screen-leaderboard" class="screen">
-    <div class="panel-screen">
-      <div class="panel-top-bar">
-        <h2>🏆 HALL OF THE DAMNED</h2>
-        <button class="btn-back" onclick="if(typeof showScreen==='function'){showScreen('screen-menu');}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-menu').classList.add('active');}">← Back</button>
-      </div>
-      <div class="lb-tabs">
-        <button class="lb-tab active" data-cat="days" onclick="if(typeof switchLeaderboardTab==='function')switchLeaderboardTab('days')">Days Survived</button>
-        <button class="lb-tab" data-cat="enemies" onclick="if(typeof switchLeaderboardTab==='function')switchLeaderboardTab('enemies')">Enemies Defeated</button>
-        <button class="lb-tab" data-cat="bosses" onclick="if(typeof switchLeaderboardTab==='function')switchLeaderboardTab('bosses')">Bosses Slain</button>
-        <button class="lb-tab" data-cat="pop" onclick="if(typeof switchLeaderboardTab==='function')switchLeaderboardTab('pop')">Peak Population</button>
-      </div>
-      <div class="lb-columns">
-        <div class="lb-col">
-          <h3>🌍 Worldwide Rankings</h3>
-          <div id="lb-global-list" class="lb-list">Loading global rankings...</div>
-        </div>
-        <div class="lb-col">
-          <h3>📜 Your Personal Best</h3>
-          <div id="lb-personal-list" class="lb-list">No runs recorded yet.</div>
-        </div>
-      </div>
+  <!-- MAIN MENU -->
+  <section id="screen-menu" class="screen">
+    <div class="menu-card">
+      <h1 style="margin:0 0 6px; color:#f7d788; font-size:30px;">KINGDOM OF THE DAMNED</h1>
+      <p id="menu-player-tag" style="margin:0 0 18px; color:#a8b2c1; font-size:13px;">Ruler: Unclaimed</p>
+      <button id="btn-continue" class="menu-btn" onclick="continueSavedGame()">▶ Play Saved Kingdom</button>
+      <button id="btn-new-game" class="menu-btn" onclick="startFreshGame()">⚔ New Game</button>
+      <button id="btn-leaderboard" class="menu-btn" onclick="openLeaderboardScreen()">🏆 Hall of the Damned</button>
+      <button id="btn-instructions" class="menu-btn" onclick="showScreen('screen-instructions')">📜 Instructions</button>
+      <button id="btn-settings" class="menu-btn" onclick="showScreen('screen-settings')">⚙ Settings</button>
     </div>
-  </div>
+  </section>
 
-  <div id="screen-achievements" class="screen">
-    <div class="panel-screen">
-      <div class="panel-top-bar">
-        <h2>🏅 ACHIEVEMENTS</h2>
-        <button class="btn-back" onclick="if(typeof showScreen==='function'){showScreen('screen-menu');}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-menu').classList.add('active');}">← Back</button>
-      </div>
-      <div id="achievements-list" class="achievements-grid"></div>
-    </div>
-  </div>
+  <!-- GAME SCREEN -->
+  <section id="screen-game" class="screen">
+    <canvas id="world-canvas"></canvas>
 
-  <div id="screen-instructions" class="screen">
-    <div class="panel-screen">
-      <div class="panel-top-bar">
-        <h2>📜 HOW TO SURVIVE</h2>
-        <button class="btn-back" onclick="if(typeof showScreen==='function'){showScreen('screen-menu');}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-menu').classList.add('active');}">← Back</button>
+    <!-- TOP HUD BAR -->
+    <div id="hud-top" style="position:fixed; top:0; left:0; right:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 14px; background:rgba(12,14,20,0.92); border-bottom:1px solid #3c3426; z-index:20; font-size:13px;">
+      <div style="display:flex; gap:12px; align-items:center;">
+        <span id="hud-day" style="font-weight:700; color:#f7d788;">Day 1</span>
+        <span id="hud-phase" style="color:#8fd3ff;">☀ Daylight</span>
+        <span id="hud-timer" style="color:#cbd5e1;">02:00</span>
+        <span id="hud-pop">👥 5/10</span>
+        <span id="hud-wall">🧱 Wall: 100/100</span>
       </div>
-      <div class="instructions-body">
-        <p><strong>Day Phase:</strong> Assign civilians to gather Wood, Stone, Iron, Coal, and Hunt Raw Meat. Cook Meals at the Kitchen before Raw Meat spoils!</p>
-        <p><strong>Night Phase:</strong> Zombies attack your walls. Train Soldiers, build Watchtowers, and upgrade your Blacksmith to defend the kingdom.</p>
-        <p><strong>Wilderness &amp; Friends:</strong> Upgrade your Telescope to zoom out, raid Abandoned Camps, and spot online friends' kingdoms!</p>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <span id="res-wood" title="Wood">🪵 40</span>
+        <span id="res-stone" title="Stone">🪨 25</span>
+        <span id="res-coal" title="Coal">⚫ 10</span>
+        <span id="res-iron" title="Iron">⛓ 5</span>
+        <span id="res-copper" title="Copper">🟠 0</span>
+        <span id="res-diamond" title="Diamond">💎 0</span>
+        <span id="res-uranium" title="Uranium">☢ 0</span>
+        <span id="res-plutonium" title="Plutonium">⚛ 0</span>
+        <span id="res-meat" title="Raw Meat — Spoils quickly if not cooked into Meals!">🥩 15</span>
+        <span id="res-meals" title="Cooked Meals — Spoils slowly over time">🍲 10</span>
       </div>
-    </div>
-  </div>
-
-  <div id="screen-settings" class="screen">
-    <div class="panel-screen">
-      <div class="panel-top-bar">
-        <h2>⚙️ SETTINGS</h2>
-        <button class="btn-back" onclick="if(typeof showScreen==='function'){showScreen('screen-menu');}else{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-menu').classList.add('active');}">← Back</button>
-      </div>
-      <div class="settings-body">
-        <label class="setting-row"><span>Music Volume</span><input type="range" id="set-music" min="0" max="1" step="0.05" value="0.4" /></label>
-        <label class="setting-row"><span>SFX Volume</span><input type="range" id="set-sfx" min="0" max="1" step="0.05" value="0.6" /></label>
-        <label class="setting-row"><span>Auto-Save</span><input type="checkbox" id="set-autosave" checked /></label>
-      </div>
-    </div>
-  </div>
-
-  <div id="screen-game" class="screen">
-    <div id="hud-top">
-      <div class="hud-group">
-        <span id="hud-day" class="hud-pill day-pill">☀️ Day 1</span>
-        <span id="hud-clock" class="hud-pill">06:00</span>
-        <span id="hud-pop" class="hud-pill">👥 5/10</span>
-        <span id="hud-idle" class="hud-pill">Idle: 5</span>
-      </div>
-      <div class="hud-group resources-bar">
-        <span class="res-item" title="Wood">🪵 <b id="res-wood">50</b></span>
-        <span class="res-item" title="Stone">🪨 <b id="res-stone">30</b></span>
-        <span class="res-item" title="Coal">⚫ <b id="res-coal">10</b></span>
-        <span class="res-item" title="Iron">⛓️ <b id="res-iron">0</b></span>
-        <span class="res-item" title="Raw Meat (Spoils quickly if uncooked!)">🥩 <b id="res-meat">15</b></span>
-        <span class="res-item" title="Cooked Meals (Spoils slowly over time)">🍲 <b id="res-meals">10</b></span>
-        <span class="res-item" title="Copper">🟠 <b id="res-copper">0</b></span>
-        <span class="res-item" title="Diamond">💎 <b id="res-diamond">0</b></span>
-        <span class="res-item" title="Uranium">☢️ <b id="res-uranium">0</b></span>
-        <span class="res-item" title="Plutonium">⚛️ <b id="res-plutonium">0</b></span>
-      </div>
-      <div class="hud-group">
-        <button id="btn-speed" class="hud-btn" onclick="if(typeof toggleGameSpeed==='function')toggleGameSpeed()">1x</button>
-        <button id="btn-pause" class="hud-btn" onclick="if(typeof togglePauseMenu==='function')togglePauseMenu()">⏸</button>
+      <div style="display:flex; gap:6px;">
+        <button id="btn-pause" onclick="togglePauseGame()" style="padding:5px 10px; background:#232734; color:#f3e9d2; border:1px solid #6b5b3e; border-radius:6px; cursor:pointer;">⏸ Pause</button>
+        <button id="btn-menu-return" onclick="returnToMainMenu()" style="padding:5px 10px; background:#232734; color:#f3e9d2; border:1px solid #6b5b3e; border-radius:6px; cursor:pointer;">🏠 Menu</button>
       </div>
     </div>
 
-    <div id="game-main-area">
-      <div id="panel-left" class="side-panel">
-        <h3>🏗️ Construction</h3>
-        <div id="build-list" class="scroll-list"></div>
-      </div>
+    <!-- LEFT CONSTRUCTION PANEL -->
+    <div id="panel-left" style="position:fixed; top:52px; left:10px; bottom:10px; width:260px; overflow-y:auto; background:rgba(14,16,24,0.92); border:1px solid #3c3426; border-radius:10px; padding:10px; z-index:20; font-size:12px;">
+      <h3 style="margin:0 0 8px; color:#f7d788; font-size:14px;">🏗 Construction & Upgrades</h3>
+      <div id="build-list"></div>
+    </div>
 
-      <div id="canvas-wrapper">
-        <canvas id="world-canvas"></canvas>
-        <div id="event-log"></div>
-        <div id="canvas-tooltip" class="canvas-tooltip hidden"></div>
-      </div>
+    <!-- RIGHT WORKERS & MILITARY PANEL -->
+    <div id="panel-right" style="position:fixed; top:52px; right:10px; bottom:10px; width:260px; overflow-y:auto; background:rgba(14,16,24,0.92); border:1px solid #3c3426; border-radius:10px; padding:10px; z-index:20; font-size:12px;">
+      <h3 style="margin:0 0 8px; color:#f7d788; font-size:14px;">⚒ Workers & Garrisons</h3>
+      <div id="worker-list"></div>
+      <hr style="border-color:#2c2f3d; margin:10px 0;">
+      <h3 style="margin:0 0 8px; color:#f7d788; font-size:14px;">📜 Kingdom Log</h3>
+      <div id="event-log" style="max-height:180px; overflow-y:auto; color:#cbd5e1; line-height:1.4;"></div>
+    </div>
+  </section>
 
-      <div id="panel-right" class="side-panel">
-        <h3>⚒️ Workforce &amp; Army</h3>
-        <div id="worker-list" class="scroll-list"></div>
-        <div id="camp-panel" class="camp-box hidden">
-          <h4 id="camp-title">Abandoned Camp</h4>
-          <p id="camp-desc"></p>
-          <button id="btn-raid-camp" class="btn-primary btn-sm" onclick="if(typeof startAnimatedCampRaid==='function')startAnimatedCampRaid()">⚔️ Send Soldiers to Scavenge</button>
-        </div>
-        <div id="neighbor-panel" class="camp-box hidden">
-          <h4 id="neighbor-title">Allied Kingdom</h4>
-          <p id="neighbor-desc"></p>
-        </div>
+  <!-- LEADERBOARD SCREEN -->
+  <section id="screen-leaderboard" class="screen">
+    <div class="menu-card" style="max-width:640px;">
+      <h2 style="margin:0 0 8px; color:#f7d788;">🏆 Hall of the Damned</h2>
+      <p id="lb-status" style="margin:0 0 12px; font-size:12px; color:#94a3b8;">Global Real-Player Rankings</p>
+      <div style="display:flex; gap:6px; justify-content:center; margin-bottom:12px; flex-wrap:wrap;">
+        <button class="menu-btn" style="width:auto; padding:6px 12px; font-size:12px;" onclick="renderLeaderboardTab('days')">Days Survived</button>
+        <button class="menu-btn" style="width:auto; padding:6px 12px; font-size:12px;" onclick="renderLeaderboardTab('enemies')">Enemies Defeated</button>
+        <button class="menu-btn" style="width:auto; padding:6px 12px; font-size:12px;" onclick="renderLeaderboardTab('bosses')">Bosses Slain</button>
+        <button class="menu-btn" style="width:auto; padding:6px 12px; font-size:12px;" onclick="renderLeaderboardTab('pop')">Peak Population</button>
+      </div>
+      <div id="leaderboard-rows" style="max-height:300px; overflow-y:auto; text-align:left; margin-bottom:14px;"></div>
+      <button class="menu-btn" onclick="showScreen('screen-menu')">← Back to Menu</button>
+    </div>
+  </section>
+
+  <!-- INSTRUCTIONS SCREEN -->
+  <section id="screen-instructions" class="screen">
+    <div class="menu-card" style="max-width:560px; text-align:left;">
+      <h2 style="margin:0 0 10px; color:#f7d788; text-align:center;">📜 How to Rule & Survive</h2>
+      <ul style="line-height:1.6; font-size:13px; color:#e2e8f0; padding-left:18px;">
+        <li><strong>Daylight:</strong> Assign villagers to Lumberjack, Mine, Butcher, Kitchen, and Blacksmith to gather resources and cook Meals before Raw Meat spoils.</li>
+        <li><strong>Nightfall:</strong> Zombies attack your perimeter walls. Train Soldiers, equip stronger Armor, and build Watchtowers to hold the line.</li>
+        <li><strong>Wall Upgrades:</strong> Upgrading your Wall increases defense and expands your courtyard space so buildings spread out cleanly.</li>
+        <li><strong>Infinite Telescope:</strong> Upgrade your Telescope infinitely to zoom further into the wilderness, discover richer Abandoned Camps, and spot online friends' kingdoms!</li>
+      </ul>
+      <button class="menu-btn" onclick="showScreen('screen-menu')">← Back to Menu</button>
+    </div>
+  </section>
+
+  <!-- SETTINGS SCREEN -->
+  <section id="screen-settings" class="screen">
+    <div class="menu-card">
+      <h2 style="margin:0 0 14px; color:#f7d788;">⚙ Settings</h2>
+      <label style="display:block; margin:12px 0;">
+        Music Volume: <input id="set-music" type="range" min="0" max="1" step="0.05" value="0.4" onchange="if(typeof updateAudioVolumes==='function') updateAudioVolumes()">
+      </label>
+      <label style="display:block; margin:12px 0;">
+        SFX Volume: <input id="set-sfx" type="range" min="0" max="1" step="0.05" value="0.6" onchange="if(typeof updateAudioVolumes==='function') updateAudioVolumes()">
+      </label>
+      <button class="menu-btn" onclick="showScreen('screen-menu')">← Back to Menu</button>
+    </div>
+  </section>
+
+  <!-- MODAL: CLAIM UNIQUE USERNAME -->
+  <div id="modal-claim-name" class="modal-overlay">
+    <div class="modal-box">
+      <h3 style="margin:0 0 8px; color:#f7d788;">👑 Claim Your Ruler Name</h3>
+      <p style="font-size:13px; color:#cbd5e1; margin:0 0 12px;">Enter a unique username to join the live Hall of the Damned leaderboard.</p>
+      <input id="input-claim-name" type="text" maxlength="20" placeholder="Enter unique username..." style="width:100%; box-sizing:border-box; padding:10px; border-radius:6px; border:1px solid #c99a45; background:#0d0f16; color:#fff; margin-bottom:8px;">
+      <div id="claim-name-error" style="color:#f87171; font-size:12px; min-height:18px; margin-bottom:10px;"></div>
+      <div style="display:flex; gap:8px;">
+        <button id="btn-submit-claim" class="menu-btn" onclick="if(typeof submitClaimUsername==='function') submitClaimUsername()">✔ Claim & Enter</button>
+        <button class="menu-btn" onclick="document.getElementById('modal-claim-name').classList.remove('active')">Cancel</button>
       </div>
     </div>
   </div>
 
-  <div id="modal-claim-name" class="modal hidden">
-    <div class="modal-card">
-      <h2>👑 CLAIM YOUR KINGDOM NAME</h2>
-      <p>Choose a unique ruler name to enter the Hall of the Damned:</p>
-      <input type="text" id="input-claim-name" maxlength="18" placeholder="Enter unique name..." />
-      <p id="claim-name-error" class="error-text"></p>
-      <div class="modal-actions">
-        <button id="btn-submit-name" class="btn-primary" onclick="if(typeof submitClaimUsername==='function')submitClaimUsername()">✔ Claim &amp; Enter</button>
-        <button class="btn-secondary" onclick="document.getElementById('modal-claim-name').classList.add('hidden')">Cancel</button>
-      </div>
+  <!-- MODAL: CAMP RAID LOOT REPORT -->
+  <div id="modal-raid-report" class="modal-overlay">
+    <div class="modal-box">
+      <h3 id="raid-report-title" style="margin:0 0 10px; color:#f7d788;">⚔ Camp Scavenged!</h3>
+      <p id="raid-report-subtitle" style="font-size:13px; color:#e2e8f0; margin:0 0 10px;"></p>
+      <div id="raid-report-loot" style="background:#0d0f16; border:1px solid #3c3426; border-radius:8px; padding:10px; font-size:13px; line-height:1.6; margin-bottom:14px;"></div>
+      <button class="menu-btn" onclick="document.getElementById('modal-raid-report').classList.remove('active')">✔ Collect Loot</button>
     </div>
   </div>
 
-  <div id="modal-raid-report" class="modal hidden">
-    <div class="modal-card">
-      <h2 id="raid-report-title">⚔️ Scavenging Report</h2>
-      <p id="raid-report-body"></p>
-      <div class="modal-actions">
-        <button class="btn-primary" onclick="document.getElementById('modal-raid-report').classList.add('hidden')">Collect Loot</button>
-      </div>
+  <!-- MODAL: OFFLINE EARNINGS -->
+  <div id="modal-offline" class="modal-overlay">
+    <div class="modal-box">
+      <h3 style="margin:0 0 8px; color:#f7d788;">⏳ Welcome Back, Ruler!</h3>
+      <p id="offline-report-subtitle" style="font-size:13px; color:#cbd5e1; margin:0 0 10px;"></p>
+      <div id="offline-report-loot" style="background:#0d0f16; border:1px solid #3c3426; border-radius:8px; padding:10px; font-size:13px; line-height:1.6; margin-bottom:14px;"></div>
+      <button class="menu-btn" onclick="document.getElementById('modal-offline').classList.remove('active')">✔ Claim Offline Earnings</button>
     </div>
   </div>
 
-  <div id="modal-offline" class="modal hidden">
-    <div class="modal-card">
-      <h2>⏳ WELCOME BACK, RULER</h2>
-      <p id="offline-report-body"></p>
-      <div class="modal-actions">
-        <button class="btn-primary" onclick="document.getElementById('modal-offline').classList.add('hidden')">Continue Reign</button>
-      </div>
+  <!-- MODAL: GAME OVER -->
+  <div id="modal-gameover" class="modal-overlay">
+    <div class="modal-box">
+      <h2 style="margin:0 0 8px; color:#f87171;">💀 Kingdom Fallen</h2>
+      <p id="gameover-summary" style="font-size:13px; color:#e2e8f0; margin:0 0 14px;"></p>
+      <button class="menu-btn" onclick="document.getElementById('modal-gameover').classList.remove('active'); showScreen('screen-menu');">Return to Main Menu</button>
     </div>
   </div>
 
-  <div id="modal-pause" class="modal hidden">
-    <div class="modal-card">
-      <h2>⏸ KINGDOM PAUSED</h2>
-      <div class="modal-actions vertical">
-        <button class="btn-primary" onclick="if(typeof togglePauseMenu==='function')togglePauseMenu()">▶ Resume</button>
-        <button class="btn-secondary" onclick="if(typeof persistSaveGame==='function')persistSaveGame(true)">💾 Save Now</button>
-        <button class="btn-secondary" onclick="if(typeof returnToMainMenu==='function')returnToMainMenu()">🏠 Main Menu</button>
-      </div>
-    </div>
-  </div>
+  <script>
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById(id);
+      if (target) target.classList.add('active');
+    }
+    function startFreshGame() {
+      if (typeof initNewGame === 'function') {
+        initNewGame();
+      } else if (typeof defaultGameState === 'function') {
+        window.game = defaultGameState();
+      }
+      showScreen('screen-game');
+      if (typeof updateHUD === 'function') updateHUD();
+    }
+    function continueSavedGame() {
+      if (typeof loadSaveGame === 'function') {
+        const ok = loadSaveGame();
+        if (!ok && typeof startFreshGame === 'function') return startFreshGame();
+      }
+      showScreen('screen-game');
+      if (typeof updateHUD === 'function') updateHUD();
+    }
+    function openLeaderboardScreen() {
+      if (typeof openLeaderboard === 'function') {
+        openLeaderboard();
+      } else {
+        showScreen('screen-leaderboard');
+      }
+    }
+    function returnToMainMenu() {
+      if (typeof persistSaveGame === 'function') persistSaveGame();
+      showScreen('screen-menu');
+    }
+    function togglePauseGame() {
+      if (window.game) {
+        window.game.paused = !window.game.paused;
+        const btn = document.getElementById('btn-pause');
+        if (btn) btn.textContent = window.game.paused ? '▶ Resume' : '⏸ Pause';
+      }
+    }
+  </script>
 
-  <div id="modal-gameover" class="modal hidden">
-    <div class="modal-card">
-      <h2>💀 KINGDOM FALLEN</h2>
-      <p id="gameover-summary"></p>
-      <div class="modal-actions">
-        <button class="btn-primary" onclick="if(typeof returnToMainMenu==='function')returnToMainMenu()">Return to Menu</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="data-part1.js?v=8"></script>
-  <script src="data-part2.js?v=8"></script>
-  <script src="render-part1.js?v=8"></script>
-  <script src="render-part2.js?v=8"></script>
-  <script src="main-part1.js?v=8"></script>
-  <script src="main-part2a.js?v=8"></script>
-  <script src="main-part2b.js?v=8"></script>
+  <script src="data-part1.js?v=11"></script>
+  <script src="data-part2.js?v=11"></script>
+  <script src="render-part1.js?v=11"></script>
+  <script src="render-part2.js?v=11"></script>
+  <script src="main-part1.js?v=11"></script>
+  <script src="main-part2a.js?v=11"></script>
+  <script src="main-part2b.js?v=11"></script>
 </body>
 </html>
