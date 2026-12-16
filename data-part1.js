@@ -1,4 +1,4 @@
-// data-part1.js - Core constants, tiers, economy helpers & state defaults
+// data-part1.js - Core constants, infinite telescope tiers, economy helpers & state defaults
 const SETTINGS_KEY = "kotd_settings_v1";
 const SAVE_KEY = "kotd_kingdom_save_v6";
 const MUSIC_STATE_KEY = "kotd_music_state_v1";
@@ -26,6 +26,7 @@ let settings = {
 let game = null;
 let isPaused = false;
 let gameSpeed = 1;
+let onlineNeighbors = [];
 
 const MINE_TIERS = [
   { level: 1, name: "Stone & Coal Pit",  desc: "Mines Stone (0.18/s) & Coal (0.20/s) for cooking & smithing.", cost: null },
@@ -47,17 +48,36 @@ const WALL_TIERS = [
 const ARMOR_TIERS = [
   { name: "Cloth Tunic",    hp: 40,  dps: 1.4, desc: "Basic guard gear (40 HP, 1.4 DPS).", cost: null },
   { name: "Leather & Wood", hp: 75,  dps: 2.2, desc: "Reinforced shields (75 HP, 2.2 DPS).", cost: { wood: 50, stone: 30 } },
-  { tier: "Iron Plate", name: "Iron Plate",     hp: 130, dps: 3.5, desc: "Forged iron armor (130 HP, 3.5 DPS).", cost: { iron: 35, coal: 25 } },
+  { name: "Iron Plate",     hp: 130, dps: 3.5, desc: "Forged iron armor (130 HP, 3.5 DPS).", cost: { iron: 35, coal: 25 } },
   { name: "Diamond Mail",   hp: 220, dps: 5.5, desc: "Crystal-edged blades (220 HP, 5.5 DPS).", cost: { iron: 60, copper: 40, diamond: 15 } },
   { name: "Plutonium Exo",  hp: 400, dps: 9.0, desc: "MAX ARMOR: Irradiated suit (400 HP, 9.0 DPS).", cost: { diamond: 35, uranium: 15, plutonium: 8 } }
 ];
 
-const TELESCOPE_TIERS = [
-  { level: 1, name: "Brass Spyglass",     zoom: 0.78, range: 1, desc: "Zooms out map & spots nearby Tier 1 Abandoned Camps.", cost: { wood: 50, stone: 35, copper: 8 } },
-  { level: 2, name: "Iron Observatory",   zoom: 0.64, range: 2, desc: "Wider zoom & spots Tier 2 Abandoned Camps with rare ores.", cost: { stone: 95, iron: 28, copper: 16 } },
+const BASE_TELESCOPE_TIERS = [
+  { level: 1, name: "Brass Spyglass",     zoom: 0.78, range: 1, desc: "Zooms out map & spots nearby Tier 1 Abandoned Camps + nearby Neighbor Kingdoms.", cost: { wood: 50, stone: 35, copper: 8 } },
+  { level: 2, name: "Iron Observatory",   zoom: 0.64, range: 2, desc: "Wider zoom & spots Tier 2 Abandoned Camps + distant Neighbor Kingdoms.", cost: { stone: 95, iron: 28, copper: 16 } },
   { level: 3, name: "Crystal Lens Tower", zoom: 0.52, range: 3, desc: "Deep wilderness view & spots Tier 3 Camps with more survivors.", cost: { iron: 65, copper: 35, diamond: 12 } },
-  { level: 4, name: "Arcane Star-Scope",  zoom: 0.42, range: 4, desc: "MAX RANGE: Reveals the entire valley & Tier 4 High-Loot Ruins.", cost: { diamond: 28, uranium: 12, plutonium: 4 } }
+  { level: 4, name: "Arcane Star-Scope",  zoom: 0.42, range: 4, desc: "Reveals Tier 4 High-Loot Ruins & distant realms (upgradeable infinitely!).", cost: { diamond: 28, uranium: 12, plutonium: 4 } }
 ];
+
+function getTelescopeTierInfo(lvl) {
+  if (lvl <= 0) return null;
+  if (lvl <= BASE_TELESCOPE_TIERS.length) return BASE_TELESCOPE_TIERS[lvl - 1];
+  const extra = lvl - BASE_TELESCOPE_TIERS.length;
+  const zoom = Math.max(0.18, Number((0.42 * Math.pow(0.88, extra)).toFixed(3)));
+  return {
+    level: lvl,
+    name: `Astral Void-Scope Lv.${lvl}`,
+    zoom,
+    range: lvl,
+    desc: `Infinite Scope Lv.${lvl}: Zooms out to ${(zoom * 100).toFixed(0)}% & reveals Tier ${lvl} High-Loot Ruins + far neighbor realms.`,
+    cost: {
+      diamond: 28 + extra * 14,
+      uranium: 12 + extra * 6,
+      plutonium: 4 + extra * 3
+    }
+  };
+}
 
 const BUILDING_DEFS = {
   lumberjack: {
