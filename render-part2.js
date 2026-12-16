@@ -1,4 +1,4 @@
-// render-part2.js - Canvas world rendering, 16-bit structures, neighbor kingdoms & click handlers
+// render-part2.js - Canvas world rendering, 16-bit structures, expanded courtyard & click handlers
 
 const BUILDING_HITBOXES = {};
 const NEIGHBOR_HITBOXES = [];
@@ -32,7 +32,6 @@ function drawBuildingBox(key, label, x, y, w, h, color, borderColor, levelText =
     ctx.strokeRect(x, y, w, h);
   }
 
-  // Crisp dark nameplate banner under/inside station
   ctx.fillStyle = "rgba(10, 12, 18, 0.82)";
   ctx.fillRect(x + 2, y + h - 18, w - 4, 16);
 
@@ -54,7 +53,7 @@ function drawNeighborKingdoms() {
       ? getNeighborWorldPos(idx, onlineNeighbors.length)
       : { x: 800 + idx * 240, y: 200 };
     const wIdx = Math.max(0, Math.min(4, Number(n.wall_index) || 0));
-    const size = 140 + wIdx * 16;
+    const size = 140 + wIdx * 24;
     const left = pos.x - size / 2;
     const top = pos.y - size / 2;
 
@@ -206,11 +205,11 @@ function renderGameCanvas(dt = 0.016) {
   ctx.scale(zoom, zoom);
   ctx.translate(-wb.cx, -wb.cy);
 
-  // Wilderness grid lines
+  // Expanded wilderness grid lines to support 5x walls & scroll zoom-out
   ctx.strokeStyle = isNight ? "rgba(30, 41, 59, 0.35)" : "rgba(34, 197, 94, 0.08)";
   ctx.lineWidth = 1;
-  const gridStep = 80;
-  const span = 2600;
+  const gridStep = 100;
+  const span = Math.max(4500, Math.ceil(Math.max(wb.w, wb.h) * 2.5));
   for (let gx = wb.cx - span; gx <= wb.cx + span; gx += gridStep) {
     ctx.beginPath(); ctx.moveTo(gx, wb.cy - span); ctx.lineTo(gx, wb.cy + span); ctx.stroke();
   }
@@ -218,11 +217,10 @@ function renderGameCanvas(dt = 0.016) {
     ctx.beginPath(); ctx.moveTo(wb.cx - span, gy); ctx.lineTo(wb.cx + span, gy); ctx.stroke();
   }
 
-  // Draw live online neighbor kingdoms & abandoned camps in the wilderness
   drawNeighborKingdoms();
   drawAbandonedCamps(wb);
 
-  // Courtyard ground with subtle 16-bit cobblestone path
+  // Courtyard ground with 16-bit cobblestone cross-paths
   ctx.fillStyle = isNight ? "#0f172a" : "#1b4332";
   ctx.fillRect(wb.left, wb.top, wb.w, wb.h);
   ctx.fillStyle = isNight ? "#1e293b" : "#2d5a43";
@@ -232,17 +230,18 @@ function renderGameCanvas(dt = 0.016) {
   // Perimeter Wall
   const wallColors = ["#92400e", "#64748b", "#cbd5e1", "#38bdf8", "#c084fc"];
   ctx.strokeStyle = wallColors[game.wallIndex || 0] || "#92400e";
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 10 + (game.wallIndex || 0) * 2;
   ctx.strokeRect(wb.left, wb.top, wb.w, wb.h);
-
-  // 16-Bit Watchtowers on corners
+  // 16-Bit Watchtowers on corners & wall midpoints
   const towerPositions = [
     [wb.left - 14, wb.top - 14],
     [wb.right - 14, wb.top - 14],
     [wb.left - 14, wb.bottom - 14],
     [wb.right - 14, wb.bottom - 14],
     [wb.cx - 14, wb.top - 16],
-    [wb.cx - 14, wb.bottom - 12]
+    [wb.cx - 14, wb.bottom - 12],
+    [wb.left - 16, wb.cy - 14],
+    [wb.right - 12, wb.cy - 14]
   ];
   for (let t = 0; t < Math.min(towerPositions.length, game.towers || 0); t++) {
     const [tx, ty] = towerPositions[t];
@@ -299,8 +298,8 @@ function renderGameCanvas(dt = 0.016) {
     drawBuildingBox("telescope", "🔭 Scope", northX, northY, 94, 40, "#312e81", "#818cf8", `Lv.${game.telescopeLevel}`);
   }
 
-  // 16-Bit Houses arranged in a clean, non-overlapping grid around campfire
-  const totalHomes = Math.min(24, game.homes || 0);
+  // 16-Bit Houses arranged in a clean, non-overlapping grid inside expanded courtyard
+  const totalHomes = Math.min(80, game.homes || 0);
   const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
   for (let i = 0; i < totalHomes; i++) {
     const row = Math.floor(i / cols);
@@ -315,7 +314,7 @@ function renderGameCanvas(dt = 0.016) {
   }
 
   // 16-Bit Shrines along south-center lane
-  const totalShrines = Math.min(12, game.shrines || 0);
+  const totalShrines = Math.min(24, game.shrines || 0);
   for (let s = 0; s < totalShrines; s++) {
     const sx = wb.cx - ((totalShrines - 1) * 38) / 2 + s * 38 - 14;
     const sy = wb.bottom - bh - 62;
@@ -395,7 +394,6 @@ if (canvas) {
       ? screenToWorld(e.clientX - rect.left, e.clientY - rect.top)
       : { x: e.clientX - rect.left, y: e.clientY - rect.top };
 
-    // Check online neighbor kingdoms first
     for (const nh of NEIGHBOR_HITBOXES) {
       if (pt.x >= nh.x && pt.x <= nh.x + nh.w && pt.y >= nh.y && pt.y <= nh.y + nh.h) {
         if (typeof openNeighborInspectModal === "function") {
@@ -405,7 +403,6 @@ if (canvas) {
       }
     }
 
-    // Check abandoned camps
     for (const ch of CAMP_HITBOXES) {
       if (pt.x >= ch.x && pt.x <= ch.x + ch.w && pt.y >= ch.y && pt.y <= ch.y + ch.h) {
         selectedCampId = ch.id;
@@ -416,7 +413,6 @@ if (canvas) {
       }
     }
 
-    // Check merchant
     const m = BUILDING_HITBOXES.merchant;
     if (m && pt.x >= m.x && pt.x <= m.x + m.w && pt.y >= m.y && pt.y <= m.y + m.h) {
       if (typeof openMerchantModal === "function") openMerchantModal();
