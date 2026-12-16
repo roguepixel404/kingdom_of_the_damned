@@ -1,4 +1,4 @@
-// data-part2.js - Default State, Supabase REST Leaderboard, Offline Earnings (÷ 100), Save State & Economy Helpers
+// data-part2.js - Supabase REST Leaderboard, Live Neighbor Kingdoms, Offline Earnings & Economy Helpers
 
 window.SUPABASE_URL = "https://ykqysczfjdgmknmtpajw.supabase.co";
 window.SUPABASE_ANON_KEY = "sb_publishable_hhWfM0PSWiahVeAG8EtWmg_l3UGgiyP";
@@ -7,50 +7,73 @@ function defaultGameState() {
   return {
     runId: `run_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
     lastSavedAt: Date.now(),
-    runRecorded: false,
-    enemiesDefeated: 0,
-    bossesDefeated: 0,
-    peakPop: 5,
     day: 1,
-    phase: "day",
+    isNight: false,
     phaseTimer: DAY_DURATION,
     civilians: 5,
     babies: 0,
     babyGrowList: [],
     soldiers: 0,
+    wallIndex: 0,
+    wallHp: 100,
+    armorIndex: 0,
     homes: 2,
-    shrines: 0,
     towers: 0,
+    shrines: 0,
     telescopeLevel: 0,
-    abandonedCamps: [],
-    activeRaid: null,
     hospitalBuilt: false,
     hospitalLevel: 1,
     reactorBuilt: false,
     reactorFuelTimer: 0,
     campBuilt: false,
     smithBuilt: false,
-    wallIndex: 0,
-    wallHp: 100,
-    armorIndex: 0,
     happiness: 80,
+    enemiesDefeated: 0,
+    bossesDefeated: 0,
+    peakPop: 5,
+    runRecorded: false,
     merchantActive: false,
-    merchantOfferIds: [],
+    merchantTimer: 0,
+    merchantOfferedIds: [],
     relics: { turretCore: false, moraleBanner: false },
+    abandonedCamps: [],
+    activeRaid: null,
     resources: {
-      wood: 45, stone: 25, coal: 12, iron: 0, copper: 0,
-      diamond: 0, uranium: 0, plutonium: 0, rawMeat: 10, meals: 10
+      wood: 60,
+      stone: 40,
+      coal: 25,
+      iron: 0,
+      copper: 0,
+      diamond: 0,
+      uranium: 0,
+      plutonium: 0,
+      rawMeat: 15,
+      meals: 10
     },
-    workers: { lumberjack: 0, mine: 0, butcher: 0, kitchen: 0, camp: 0, smith: 0 },
-    levels: { lumberjack: 1, mine: 1, butcher: 1, kitchen: 1, camp: 1, smith: 1 },
-    breedTimer: 0,
-    soldierTrainTimer: 0,
-    hospitalHealTimer: 0,
-    smithRepairTimer: 0,
-    rottingTimer: 0,
-    enemyWallDps: 0,
-    zombieCount: 0,
-    bossActive: false
+    workers: {
+      lumberjack: 0,
+      mine: 0,
+      butcher: 0,
+      kitchen: 0,
+      camp: 0,
+      smith: 0
+    },
+    levels: {
+      lumberjack: 1,
+      mine: 1,
+      butcher: 1,
+      kitchen: 1,
+      camp: 1,
+      smith: 1
+    },
+    trainTimer: 0,
+    reproTimer: 0,
+    campSpawnTimer: 35,
+    nightSpawnTimer: 0,
+    nightAttackTimer: 0,
+    nightBossSpawned: false,
+    nightTotalThreat: 0,
+    nightClearedThreat: 0
   };
 }
 
@@ -144,6 +167,55 @@ async function syncLeaderboardToCloud() {
   }
 }
 
+async function syncOnlineKingdomPresence() {
+  if (!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY || !game) return;
+  const lb = loadLeaderboardData();
+  const cleanName = (lb.playerName || "").trim();
+  if (!cleanName || !lb.nameClaimed) return;
+
+  try {
+    await fetch(`${window.SUPABASE_URL}/rest/v1/online_kingdoms?on_conflict=player_id`, {
+      method: "POST",
+      headers: {
+        "apikey": window.SUPABASE_ANON_KEY,
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates"
+      },
+      body: JSON.stringify({
+        player_id: lb.playerId,
+        name: cleanName,
+        day: Math.max(1, Math.floor(game.day || 1)),
+        wall_index: Math.max(0, Math.floor(game.wallIndex || 0)),
+        homes: Math.max(1, Math.floor(game.homes || 2)),
+        towers: Math.max(0, Math.floor(game.towers || 0)),
+        shrines: Math.max(0, Math.floor(game.shrines || 0)),
+        pop: getTotalPop(),
+        soldiers: Math.max(0, Math.floor(game.soldiers || 0)),
+        is_night: Boolean(game.isNight),
+        updated_at: Date.now()
+      })
+    });
+
+    const cutoff = Date.now() - 45000;
+    const res = await fetch(
+      `${window.SUPABASE_URL}/rest/v1/online_kingdoms?select=player_id,name,day,wall_index,homes,towers,shrines,pop,soldiers,is_night,updated_at&updated_at=gte.${cutoff}&limit=12`,
+      {
+        method: "GET",
+        headers: {
+          "apikey": window.SUPABASE_ANON_KEY,
+          "Accept": "application/json"
+        }
+      }
+    );
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows)) {
+        onlineNeighbors = rows.filter((r) => r.player_id !== lb.playerId);
+      }
+    }
+  } catch (e) {}
+}
+
 async function claimUniqueUsername(rawName) {
   const clean = rawName.trim().replace(/\s+/g, " ");
   if (clean.length < 2 || clean.length > 18) {
@@ -181,6 +253,7 @@ async function claimUniqueUsername(rawName) {
     lb.nameClaimed = true;
     saveLeaderboardData(lb);
     await syncLeaderboardToCloud();
+    if (game) syncOnlineKingdomPresence();
     return { ok: true };
   } catch (e) {
     return { ok: false, error: "Connection error. Check your internet and try again." };
@@ -427,8 +500,7 @@ const getTowerCost = () => {
 };
 const getTelescopeCost = () => {
   const lvl = game ? (game.telescopeLevel || 0) : 0;
-  if (lvl >= TELESCOPE_TIERS.length) return null;
-  return TELESCOPE_TIERS[lvl].cost;
+  return getTelescopeTierInfo(lvl + 1).cost;
 };
 const getHospitalCost = () =>
   !game || !game.hospitalBuilt
