@@ -79,14 +79,18 @@ if (typeof window.triggerScreenShake !== "function") {
   };
 }
 
-if (typeof window.showScreen !== "function") {
-  window.showScreen = function (id) {
-    document.querySelectorAll(".screen").forEach((el) => el.classList.remove("active"));
-    const target = document.getElementById(id);
-    if (target) target.classList.add("active");
-    if (typeof hideTooltip === "function") hideTooltip();
-  };
-}
+window.showScreen = function (id) {
+  document.querySelectorAll(".screen").forEach((el) => {
+    el.classList.remove("active");
+    el.classList.add("hidden");
+  });
+  const target = id ? document.getElementById(id) : null;
+  if (target) {
+    target.classList.add("active");
+    target.classList.remove("hidden");
+  }
+  if (typeof hideTooltip === "function") hideTooltip();
+};
 
 // AUDIO & CONTINUOUS PLAYBACK STATE (Uses themesong.mp3 & fixes song starting halfway)
 const MUSIC_STORE_KEY = typeof MUSIC_STATE_KEY !== "undefined" ? MUSIC_STATE_KEY : "kotd_music_pos_v1";
@@ -196,11 +200,13 @@ if (playlistAudio) {
     musicState.songIndex = (musicState.songIndex + 1) % songs.length;
     musicState.dayTime = 0;
     saveMusicState();
-    if (game && !game.isNight && document.getElementById("screen-play").classList.contains("active")) resumeDayTrack();
+    const playScreen = document.getElementById("screen-play");
+    if (game && !game.isNight && playScreen && playScreen.classList.contains("active")) resumeDayTrack();
   });
   playlistAudio.addEventListener("error", () => {
     const songs = typeof IN_GAME_SONGS !== "undefined" ? IN_GAME_SONGS : ["song1.mp3"];
-    if (game && !game.isNight && document.getElementById("screen-play").classList.contains("active")) {
+    const playScreen = document.getElementById("screen-play");
+    if (game && !game.isNight && playScreen && playScreen.classList.contains("active")) {
       musicState.songIndex = (musicState.songIndex + 1) % songs.length;
       musicState.dayTime = 0;
       setTimeout(resumeDayTrack, 400);
@@ -211,7 +217,8 @@ if (playlistAudio) {
 if (nightAudio) {
   nightAudio.addEventListener("ended", () => {
     musicState.nightTime = 0;
-    if (game && game.isNight && document.getElementById("screen-play").classList.contains("active")) {
+    const playScreen = document.getElementById("screen-play");
+    if (game && game.isNight && playScreen && playScreen.classList.contains("active")) {
       nightAudio.currentTime = 0;
       nightAudio.play().catch(() => {});
     }
@@ -255,7 +262,7 @@ function syncAllSettingsUI() {
 
 // WANDERING MERCHANT MODAL
 function openMerchantModal() {
-  if (!game || game.isNight || !game.merchantHere) return;
+  if (!game || game.isNight || !game.merchantActive) return;
   playClickSfx();
   renderMerchantModal();
   const modal = document.getElementById("modal-merchant");
@@ -273,7 +280,8 @@ function renderMerchantModal() {
   const list = document.getElementById("merchant-trades-list");
   if (!list) return;
   list.innerHTML = "";
-  (game.merchantTrades || []).forEach((id) => {
+  const offered = game.merchantOfferedIds || game.merchantTrades || [];
+  offered.forEach((id) => {
     const tr = MERCHANT_TRADES.find((t) => t.id === id);
     if (!tr) return;
     const isOneTimeOwned = tr.oneTime && game.relics && game.relics[tr.give.relic];
@@ -297,29 +305,29 @@ function renderMerchantModal() {
 }
 
 function executeMerchantTrade(tr) {
-  if (!game || game.isNight || !game.merchantHere || !canAfford(tr.cost)) return;
+  if (!game || game.isNight || !game.merchantActive || !canAfford(tr.cost)) return;
   if (tr.oneTime && game.relics && game.relics[tr.give.relic]) return;
   if (tr.give.soldiers && getTotalPop() + tr.give.soldiers > game.homes * 4) return;
 
   spendCost(tr.cost);
   if (tr.give.res) Object.entries(tr.give.res).forEach(([k, v]) => { game.resources[k] = (game.resources[k] || 0) + v; });
-  if (tr.give.soldiers) { game.soldiers += tr.give.soldiers; game.soldierHpPool += tr.give.soldiers * ARMOR_TIERS[game.armorIndex].hp; }
+  if (tr.give.soldiers) { game.soldiers += tr.give.soldiers; }
   if (tr.give.relic) { if (!game.relics) game.relics = { turretCore: false, moraleBanner: false }; game.relics[tr.give.relic] = true; }
 
-  game.lastLog = `Traded with Wandering Merchant: ${tr.title}!`;
+  if (typeof addLog === "function") addLog(`Traded with Wandering Merchant: ${tr.title}!`, "good");
   playHammerClankSfx();
   triggerScreenShake();
   persistSaveGame();
   renderMerchantModal();
-  updateNumbersOnly();
+  if (typeof updateHUD === "function") updateHUD();
 }
 
 // ABANDONED CAMP RAID MODAL
 let selectedCampId = null;
 
-function raidAbandonedCamp(campId) {
+function openCampScavengeModal(campId) {
   if (!game || game.isNight) {
-    if (game) game.lastLog = "You can only raid Abandoned Camps during daylight!";
+    if (typeof addLog === "function") addLog("You can only raid Abandoned Camps during daylight!", "warn");
     return;
   }
   const camp = (game.abandonedCamps || []).find((c) => c.id === campId && !c.cleared);
@@ -330,7 +338,7 @@ function raidAbandonedCamp(campId) {
 
   const modal = document.getElementById("modal-camp");
   if (!modal) return;
-  const titleEl = modal.querySelector("h2");
+  const titleEl = modal.querySelector("h2, h3");
   if (titleEl) titleEl.textContent = `${camp.name} (Tier ${camp.tier})`;
 
   let infoEl = document.getElementById("camp-modal-info");
@@ -339,47 +347,10 @@ function raidAbandonedCamp(campId) {
     infoEl.id = "camp-modal-info";
     if (titleEl) titleEl.insertAdjacentElement("afterend", infoEl);
   }
-  infoEl.innerHTML = `Enemies: <b>${camp.enemies} Zombies</b> (${Math.ceil(camp.enemyHp)} HP)<br/>Loot: <b>${formatCost(camp.loot)}</b>${camp.survivors > 0 ? `<br/>Survivors to Rescue: <b>+${camp.survivors}</b>` : ""}<br/>Your Soldiers: <b>${game.soldiers}</b>`;
+  infoEl.innerHTML = `Enemies: <b>${camp.enemies || 4} Zombies</b> (${Math.ceil(camp.zombieHp || camp.enemyHp || 100)} HP)<br/>Loot: <b>${formatCost(camp.loot)}</b>${camp.survivors > 0 ? `<br/>Survivors to Rescue: <b>+${camp.survivors}</b>` : ""}<br/>Your Soldiers: <b>${game.soldiers}</b>`;
 
   const sendBtn = document.getElementById("btn-send-raid") || modal.querySelector("button");
-  if (sendBtn) sendBtn.disabled = game.soldiers <= 0;
+  if (sendBtn) sendBtn.disabled = game.soldiers <= 0 || Boolean(game.activeRaid);
   modal.classList.remove("hidden");
 }
-
-function executeCampRaid() {
-  if (!game || game.isNight || game.soldiers <= 0 || !selectedCampId) return;
-  const camp = (game.abandonedCamps || []).find((c) => c.id === selectedCampId && !c.cleared);
-  if (!camp) return;
-
-  const armor = ARMOR_TIERS[game.armorIndex];
-  const smithBonus = game.smithBuilt ? 1 + (game.levels.smith - 1) * 0.15 : 1;
-  const squadPower = game.soldiers * armor.dps * smithBonus * 12;
-
-  if (squadPower >= camp.enemyHp) {
-    camp.cleared = true;
-    Object.entries(camp.loot).forEach(([k, v]) => { game.resources[k] = (game.resources[k] || 0) + v; });
-    const space = Math.max(0, game.homes * 4 - getTotalPop());
-    const rescued = Math.min(space, camp.survivors || 0);
-    game.civilians += rescued;
-
-    const dmgTaken = Math.min(game.soldierHpPool - 1, Math.round(camp.enemyHp * 0.25));
-    game.soldierHpPool = Math.max(armor.hp * 0.5, game.soldierHpPool - Math.max(0, dmgTaken));
-    game.soldiers = Math.max(1, Math.ceil(game.soldierHpPool / armor.hp));
-
-    game.lastLog = `Cleared ${camp.name}! Looted ${formatCost(camp.loot)}${rescued > 0 ? ` & rescued +${rescued} survivor(s)!` : "!"}`;
-    playHammerClankSfx();
-    triggerScreenShake();
-  } else {
-    camp.enemyHp = Math.max(10, camp.enemyHp - squadPower);
-    game.soldierHpPool = Math.max(0, game.soldierHpPool - armor.hp);
-    game.soldiers = Math.max(0, Math.ceil(game.soldierHpPool / armor.hp));
-    game.lastLog = `Raid repelled at ${camp.name}! Weakened enemies to ${Math.ceil(camp.enemyHp)} HP, but lost a Soldier!`;
-    playZombieGroanSfx();
-    triggerScreenShake();
-  }
-
-  const modal = document.getElementById("modal-camp");
-  if (modal) modal.classList.add("hidden");
-  persistSaveGame();
-  updateNumbersOnly();
-}
+window.raidAbandonedCamp = openCampScavengeModal;
