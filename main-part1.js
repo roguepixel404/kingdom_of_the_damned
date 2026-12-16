@@ -239,12 +239,14 @@ function updateSpeedButtonsUI() {
 }
 
 window.setGameSpeed = function (spd) {
-  const validSpeeds =;
   const parsed = Number(spd);
-  gameSpeed = validSpeeds.includes(parsed) ? parsed : 1;
+  if (parsed === 1 || parsed === 2 || parsed === 4) {
+    gameSpeed = parsed;
+  } else {
+    gameSpeed = 1;
+  }
   if (typeof playClickSfx === "function") playClickSfx();
 
-  // Keep in-game music at normal 1.0x speed
   if (themeAudio) themeAudio.playbackRate = 1.0;
   if (playlistAudio) playlistAudio.playbackRate = 1.0;
   if (nightAudio) nightAudio.playbackRate = 1.0;
