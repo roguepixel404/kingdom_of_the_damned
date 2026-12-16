@@ -119,8 +119,8 @@
           <span class="res-item">💎 <strong id="res-diamond">0</strong></span>
           <span class="res-item">☢ <strong id="res-uranium">0</strong></span>
           <span class="res-item">🟣 <strong id="res-plutonium">0</strong></span>
-          <span class="res-item">🥩 <strong id="res-raw">10</strong></span>
-          <span class="res-item">🍲 <strong id="res-meals">10</strong></span>
+          <span class="res-item" data-tip="<strong>Raw Meat</strong>Spoils quickly! Assign a Kitchen worker to cook it with Coal into Meals.">🥩 <strong id="res-raw">10</strong></span>
+          <span class="res-item" data-tip="<strong>Cooked Meals</strong>Spoils slowly over time. Eaten at dawn by Adults &amp; Soldiers.">🍲 <strong id="res-meals">10</strong></span>
         </div>
 
         <div class="hud-group">
@@ -195,6 +195,26 @@
           <button id="btn-send-raid" class="btn-gothic">⚔ Send Soldiers to Scavenge</button>
           <button id="btn-close-camp" class="btn-gothic">Close</button>
         </div>
+      </div>
+    </div>
+
+    <!-- CAMP RAID LOOT REPORT MODAL -->
+    <div id="modal-raid-report" class="modal-overlay hidden">
+      <div class="modal-box">
+        <h2>⚔ CAMP SCAVENGED!</h2>
+        <p id="raid-report-msg" class="hint-text"></p>
+        <div id="raid-report-loot" class="merchant-relics-bar"></div>
+        <button id="btn-close-raid-report" class="btn-gothic">✔ Collect Loot</button>
+      </div>
+    </div>
+
+    <!-- OFFLINE EARNINGS REPORT MODAL -->
+    <div id="modal-offline" class="modal-overlay hidden">
+      <div class="modal-box">
+        <h2>⏳ WELCOME BACK, SOVEREIGN</h2>
+        <p id="offline-report-msg" class="hint-text"></p>
+        <div id="offline-report-loot" class="merchant-relics-bar"></div>
+        <button id="btn-close-offline" class="btn-gothic">✔ Claim Offline Earnings</button>
       </div>
     </div>
 
@@ -294,13 +314,13 @@
   <audio id="game-playlist" preload="auto"></audio>
   <audio id="night-song" src="night.mp3" preload="auto"></audio>
 
-  <!-- SUPABASE SDK -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
   <!-- SCRIPTS -->
-  <script src="data.js"></script>
-  <script src="render.js"></script>
+  <script src="data-part1.js"></script>
+  <script src="data-part2.js"></script>
+  <script src="render-part1.js"></script>
+  <script src="render-part2.js"></script>
   <script src="main-part1.js"></script>
-  <script src="main-part2.js"></script>
+  <script src="main-part2a.js"></script>
+  <script src="main-part2b.js"></script>
 </body>
 </html>
