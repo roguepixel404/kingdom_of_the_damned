@@ -1,4 +1,4 @@
-// render-part2.js - Canvas world rendering, 16-bit structures, expanded courtyard & click handlers
+// render-part2.js - Canvas world rendering, 16-bit structures, expanded courtyard & drag/click handlers
 
 const BUILDING_HITBOXES = {};
 const NEIGHBOR_HITBOXES = [];
@@ -188,6 +188,7 @@ function renderGameCanvas(dt = 0.016) {
   ctx.fillRect(0, 0, cw, ch);
 
   const zoom = typeof getCameraZoom === "function" ? getCameraZoom() : 1;
+  const pan = window.cameraPan || { x: 0, y: 0 };
   const rawWb = typeof getWallBounds === "function"
     ? getWallBounds()
     : { x: cw * 0.15, y: ch * 0.15, w: cw * 0.7, h: ch * 0.7, cx: cw / 2, cy: ch / 2 };
@@ -203,13 +204,14 @@ function renderGameCanvas(dt = 0.016) {
   ctx.save();
   ctx.translate(wb.cx, wb.cy);
   ctx.scale(zoom, zoom);
+  ctx.translate(pan.x, pan.y);
   ctx.translate(-wb.cx, -wb.cy);
 
-  // Expanded wilderness grid lines to support 5x walls & scroll zoom-out
+  // Expanded wilderness grid lines to support 5x walls, drag panning & scroll zoom-out
   ctx.strokeStyle = isNight ? "rgba(30, 41, 59, 0.35)" : "rgba(34, 197, 94, 0.08)";
   ctx.lineWidth = 1;
   const gridStep = 100;
-  const span = Math.max(4500, Math.ceil(Math.max(wb.w, wb.h) * 2.5));
+  const span = Math.max(5500, Math.ceil(Math.max(wb.w, wb.h) * 3.0));
   for (let gx = wb.cx - span; gx <= wb.cx + span; gx += gridStep) {
     ctx.beginPath(); ctx.moveTo(gx, wb.cy - span); ctx.lineTo(gx, wb.cy + span); ctx.stroke();
   }
@@ -388,7 +390,7 @@ window.renderWorld = renderGameCanvas;
 
 if (canvas) {
   canvas.addEventListener("click", (e) => {
-    if (!game || isPaused) return;
+    if (!game || isPaused || dragMoved) return;
     const rect = canvas.getBoundingClientRect();
     const pt = typeof screenToWorld === "function"
       ? screenToWorld(e.clientX - rect.left, e.clientY - rect.top)

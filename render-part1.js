@@ -1,4 +1,4 @@
-// render-part1.js - 16-Bit Pixel Art Sprite Renderer, +100% Wall Expansion & Scroll Zoom
+// render-part1.js - 16-Bit Pixel Art Sprite Renderer, +100% Wall Expansion, Scroll Zoom & Drag Pan
 const canvas = document.getElementById("world-canvas") || document.getElementById("gameCanvas");
 const ctx = canvas ? canvas.getContext("2d") : null;
 
@@ -6,6 +6,11 @@ window.selectedCampId = window.selectedCampId || null;
 window.selectedNeighborId = window.selectedNeighborId || null;
 window.hoveredEntity = window.hoveredEntity || null;
 window.userZoomMult = window.userZoomMult || 1.0;
+window.cameraPan = window.cameraPan || { x: 0, y: 0 };
+
+let isDraggingCanvas = false;
+let dragMoved = false;
+let dragLastPos = { x: 0, y: 0 };
 
 let clickHitboxes = [];
 let visualCivilians = [];
@@ -29,11 +34,43 @@ function resizeCanvas() {
 window.addEventListener("resize", resizeCanvas);
 
 if (canvas) {
+  canvas.style.cursor = "grab";
+
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
     window.userZoomMult = Math.max(0.25, Math.min(3.5, (window.userZoomMult || 1.0) * factor));
   }, { passive: false });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    isDraggingCanvas = true;
+    dragMoved = false;
+    dragLastPos = { x: e.clientX, y: e.clientY };
+    canvas.style.cursor = "grabbing";
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!isDraggingCanvas) return;
+    const dx = e.clientX - dragLastPos.x;
+    const dy = e.clientY - dragLastPos.y;
+    if (Math.hypot(dx, dy) > 4) dragMoved = true;
+    dragLastPos = { x: e.clientX, y: e.clientY };
+
+    const zoom = getCameraZoom();
+    window.cameraPan.x += dx / zoom;
+    window.cameraPan.y += dy / zoom;
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!isDraggingCanvas) return;
+    isDraggingCanvas = false;
+    if (canvas) canvas.style.cursor = "grab";
+  });
+
+  canvas.addEventListener("dblclick", () => {
+    window.cameraPan = { x: 0, y: 0 };
+  });
 }
 
 function getWallBounds() {
@@ -77,9 +114,10 @@ function screenToWorld(sx, sy) {
   const zoom = getCameraZoom();
   const cx = canvas.width / 2;
   const cy = canvas.height / 2;
+  const pan = window.cameraPan || { x: 0, y: 0 };
   return {
-    x: (sx - cx) / zoom + cx,
-    y: (sy - cy) / zoom + cy
+    x: (sx - cx) / zoom + cx - pan.x,
+    y: (sy - cy) / zoom + cy - pan.y
   };
 }
 
