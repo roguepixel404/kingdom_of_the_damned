@@ -1,4 +1,4 @@
-// main-part1.js - Audio (themesong.mp3 + fixed start), Settings, Merchant & Camp Raids
+// main-part1.js - Audio (themesong.mp3 + fixed start), Settings, Speed Controls, Merchant & Camp Raids
 let _sharedAudioCtx = null;
 function _getAudioCtx() {
   if (!_sharedAudioCtx) {
@@ -92,7 +92,7 @@ window.showScreen = function (id) {
   if (typeof hideTooltip === "function") hideTooltip();
 };
 
-// AUDIO & CONTINUOUS PLAYBACK STATE (Uses themesong.mp3 & fixes song starting halfway)
+// AUDIO & CONTINUOUS PLAYBACK STATE
 const MUSIC_STORE_KEY = typeof MUSIC_STATE_KEY !== "undefined" ? MUSIC_STATE_KEY : "kotd_music_pos_v1";
 const themeAudio = document.getElementById("theme-song");
 const playlistAudio = document.getElementById("game-playlist");
@@ -125,9 +125,9 @@ function saveMusicState() {
 
 function applyAudioVolumes() {
   const vol = settings.musicMuted ? 0 : settings.musicVolume;
-  if (themeAudio) themeAudio.volume = vol;
-  if (playlistAudio) playlistAudio.volume = vol;
-  if (nightAudio) nightAudio.volume = vol;
+  if (themeAudio) { themeAudio.volume = vol; themeAudio.playbackRate = 1.0; }
+  if (playlistAudio) { playlistAudio.volume = vol; playlistAudio.playbackRate = 1.0; }
+  if (nightAudio) { nightAudio.volume = vol; nightAudio.playbackRate = 1.0; }
 }
 
 function startMenuMusic() {
@@ -193,7 +193,6 @@ function startInGameMusic() {
   if (game && game.isNight) resumeNightTrack();
   else resumeDayTrack();
 }
-
 if (playlistAudio) {
   playlistAudio.addEventListener("ended", () => {
     const songs = typeof IN_GAME_SONGS !== "undefined" ? IN_GAME_SONGS : ["song1.mp3"];
@@ -230,7 +229,29 @@ window.addEventListener("beforeunload", () => {
   if (typeof persistSaveGame === "function") persistSaveGame();
 });
 
-// SETTINGS UI SYNC
+// SETTINGS & GAME SPEED UI SYNC
+function updateSpeedButtonsUI() {
+  const spd = typeof gameSpeed !== "undefined" ? gameSpeed : 1;
+  document.querySelectorAll(".btn-speed").forEach((btn) => {
+    const val = Number(btn.dataset.speed || 1);
+    btn.classList.toggle("active", val === spd);
+  });
+}
+
+window.setGameSpeed = function (spd) {
+  const validSpeeds =;
+  const parsed = Number(spd);
+  gameSpeed = validSpeeds.includes(parsed) ? parsed : 1;
+  if (typeof playClickSfx === "function") playClickSfx();
+
+  // Keep in-game music at normal 1.0x speed
+  if (themeAudio) themeAudio.playbackRate = 1.0;
+  if (playlistAudio) playlistAudio.playbackRate = 1.0;
+  if (nightAudio) nightAudio.playbackRate = 1.0;
+
+  updateSpeedButtonsUI();
+};
+
 function syncAllSettingsUI() {
   const mPct = settings.musicMuted ? 0 : Math.round(settings.musicVolume * 100);
   const sPct = settings.sfxMuted ? 0 : Math.round(settings.sfxVolume * 100);
@@ -258,6 +279,7 @@ function syncAllSettingsUI() {
   });
   const fpsEl = document.getElementById("fps-counter");
   if (fpsEl) fpsEl.classList.toggle("hidden", !settings.showFps);
+  updateSpeedButtonsUI();
 }
 
 // WANDERING MERCHANT MODAL
