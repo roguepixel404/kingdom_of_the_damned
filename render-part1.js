@@ -1,3 +1,4 @@
+// render-part1.js - Canvas sizing, telescope zoom, particle/floating text helpers & agent movement
 const canvas = document.getElementById("world-canvas") || document.getElementById("gameCanvas");
 const ctx = canvas ? canvas.getContext("2d") : null;
 
@@ -14,21 +15,24 @@ let particles = [];
 let lastRenderTime = performance.now();
 
 function resizeCanvas() {
-  if (!canvas || !canvas.parentElement) return;
-  const rect = canvas.parentElement.getBoundingClientRect();
-  canvas.width = Math.max(300, Math.floor(rect.width));
-  canvas.height = Math.max(300, Math.floor(rect.height));
+  if (!canvas) return;
+  const parent = canvas.parentElement;
+  const rect = parent ? parent.getBoundingClientRect() : { width: 0, height: 0 };
+  const targetW = rect.width > 50 ? rect.width : window.innerWidth;
+  const targetH = rect.height > 50 ? rect.height : window.innerHeight;
+  canvas.width = Math.max(300, Math.floor(targetW));
+  canvas.height = Math.max(300, Math.floor(targetH));
   if (ctx) ctx.imageSmoothingEnabled = false;
 }
 window.addEventListener("resize", resizeCanvas);
 
 function getWallBounds() {
-  const w = canvas ? canvas.width : 800;
-  const h = canvas ? canvas.height : 600;
-  const tier = typeof game !== "undefined" ? (game.wallIndex || 0) : 0;
+  const w = (canvas && canvas.width > 50) ? canvas.width : window.innerWidth;
+  const h = (canvas && canvas.height > 50) ? canvas.height : window.innerHeight;
+  const tier = (typeof game !== "undefined" && game) ? (game.wallIndex || 0) : 0;
   const expansion = 1 + tier * 0.14;
-  const baseW = Math.min(w * 0.72, 680) * expansion;
-  const baseH = Math.min(h * 0.72, 540) * expansion;
+  const baseW = Math.min(w * 0.62, 620) * expansion;
+  const baseH = Math.min(h * 0.66, 500) * expansion;
   return {
     x: (w - baseW) / 2,
     y: (h - baseH) / 2,
@@ -40,12 +44,20 @@ function getWallBounds() {
 }
 
 function getCameraZoom() {
-  if (typeof game === "undefined") return 1;
+  if (typeof game === "undefined" || !game) return 1;
   const wallTier = game.wallIndex || 0;
-  const teleLv = (game.levels && game.levels.telescope) ? game.levels.telescope : 0;
-  const info = typeof getTelescopeTierInfo === "function" ? getTelescopeTierInfo(teleLv) : { zoom: Math.max(0.22, 0.85 - teleLv * 0.08) };
+  const teleLv = game.telescopeLevel || (game.levels && game.levels.telescope) || 0;
+  let teleZoom = 1.0;
+  if (teleLv > 0) {
+    const info = typeof getTelescopeTierInfo === "function"
+      ? getTelescopeTierInfo(teleLv)
+      : { zoom: Math.max(0.18, 0.85 - teleLv * 0.08) };
+    if (info && typeof info.zoom === "number") {
+      teleZoom = info.zoom;
+    }
+  }
   const wallScale = 1 / (1 + wallTier * 0.11);
-  return Math.max(0.18, Math.min(1.0, info.zoom * wallScale));
+  return Math.max(0.18, Math.min(1.0, teleZoom * wallScale));
 }
 
 function screenToWorld(sx, sy) {
@@ -89,9 +101,10 @@ function spawnParticles(x, y, color, count = 6) {
 }
 
 function syncVisualAgents(dt) {
-  if (typeof game === "undefined") return;
+  if (typeof game === "undefined" || !game) return;
   const wb = getWallBounds();
-  const pop = Math.max(0, Math.floor(game.population || 0));
+  const pop = Math.max(0, Math.floor((game.civilians || 0) + (game.babies || 0)));
+
   while (visualCivilians.length < Math.min(pop, 60)) {
     visualCivilians.push({
       x: wb.cx + (Math.random() - 0.5) * (wb.w * 0.6),
@@ -152,4 +165,58 @@ function syncVisualAgents(dt) {
       s.y += (dy / d) * spd * dt;
     }
   });
+}
+
+// Fallback pixel-art sprite renderer if drawUnitSprite is not defined elsewhere
+if (typeof window.drawUnitSprite !== "function") {
+  window.drawUnitSprite = function(context, type, frame, x, y, scale = 1, dir = 1) {
+    if (!context) return;
+    context.save();
+    context.translate(x, y);
+    context.scale(dir * scale, scale);
+    const bob = frame % 2 === 0 ? 0 : -1.5;
+
+    let bodyColor = "#38bdf8"; // civilian
+    let headColor = "#fde68a";
+    if (type.startsWith("soldier")) {
+      const tierColors = ["#94a3b8", "#b45309", "#e2e8f0", "#22d3ee", "#c084fc"];
+      const idx = parseInt(type.split("_")[1] || "0", 10);
+      bodyColor = tierColors[idx] || "#94a3b8";
+      headColor = "#cbd5e1";
+    } else if (type === "zombie") {
+      bodyColor = "#15803d";
+      headColor = "#4ade80";
+    } else if (type === "boss") {
+      bodyColor = "#991b1b";
+      headColor = "#f87171";
+    } else if (type === "merchant") {
+      bodyColor = "#d97706";
+      headColor = "#fef08a";
+    }
+
+    // Shadow
+    context.fillStyle = "rgba(0,0,0,0.45)";
+    context.beginPath();
+    context.ellipse(0, 7, 6, 3, 0, 0, Math.PI * 2);
+    context.fill();
+
+    // Torso
+    context.fillStyle = bodyColor;
+    context.fillRect(-4, -3 + bob, 8, 9);
+
+    // Head
+    context.fillStyle = headColor;
+    context.fillRect(-3, -9 + bob, 6, 6);
+
+    // Weapon / detail
+    if (type.startsWith("soldier")) {
+      context.fillStyle = "#f8fafc";
+      context.fillRect(4, -5 + bob, 2, 8);
+    } else if (type === "zombie" || type === "boss") {
+      context.fillStyle = headColor;
+      context.fillRect(3, -2 + bob, 5, 2);
+    }
+
+    context.restore();
+  };
 }
