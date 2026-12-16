@@ -13,19 +13,22 @@ function gameLoop(now) {
   lastFrameTime = now;
   const dt = Math.min(rawDt, 0.1);
 
-  if (game && game.started && !game.paused && !game.gameOver) {
-    updateSimulation(dt);
+  if (game && game.started && !isPaused && !game.gameOver) {
+    updateSimulation(dt * (gameSpeed || 1));
   }
 
-  if (typeof renderWorld === "function") {
-    renderWorld(dt);
+  if (typeof syncVisualAgents === "function") {
+    syncVisualAgents(dt);
+  }
+  if (typeof renderGameCanvas === "function") {
+    renderGameCanvas(dt);
   }
 
   uiSyncTimer += dt;
   if (uiSyncTimer >= 0.25) {
     uiSyncTimer = 0;
-    if (game && game.started && typeof updateHUD === "function") {
-      updateHUD();
+    if (game && game.started && typeof updateTopHUD === "function") {
+      updateTopHUD();
     }
   }
 
@@ -57,38 +60,45 @@ function gameLoop(now) {
 }
 
 function updateSimulation(dt) {
-  game.time += dt;
+  game.time = (game.time || 0) + dt;
+  game.happiness = typeof calculateHappiness === "function" ? calculateHappiness() : 80;
 
-  // Day/Night Cycle (120s Day, 60s Night)
-  const dayLen = 120;
-  const nightLen = 60;
+  if ((game.reactorFuelTimer || 0) > 0) {
+    game.reactorFuelTimer = Math.max(0, game.reactorFuelTimer - dt);
+  } else if (game.reactorBuilt && (game.resources.uranium || 0) >= 1) {
+    game.resources.uranium -= 1;
+    game.reactorFuelTimer = 180;
+  }
+
+  // Day/Night Cycle (Counts down phaseTimer)
   if (!game.isNight) {
-    game.phaseTimer += dt;
-    if (game.phaseTimer >= dayLen) {
-      game.phaseTimer = 0;
+    game.phaseTimer -= dt;
+    if (game.phaseTimer <= 0) {
       game.isNight = true;
+      game.phaseTimer = typeof NIGHT_DURATION !== "undefined" ? NIGHT_DURATION : 300;
       startNightWave();
+      if (typeof startInGameMusic === "function") startInGameMusic();
     }
   } else {
-    game.phaseTimer += dt;
+    game.phaseTimer -= dt;
     updateNightCombat(dt);
-    if (game.phaseTimer >= nightLen && (!game.enemies || game.enemies.length === 0)) {
-      game.phaseTimer = 0;
+    if (game.phaseTimer <= 0 && (!game.enemies || game.enemies.length === 0)) {
       game.isNight = false;
+      game.phaseTimer = typeof DAY_DURATION !== "undefined" ? DAY_DURATION : 600;
       game.day += 1;
       if (typeof addLog === "function") {
         addLog(`Dawn breaks! Day ${game.day} begins.`, "good");
       }
       if (typeof recordRunToLeaderboard === "function") {
-        recordRunToLeaderboard("Active");
+        recordRunToLeaderboard(false);
       }
+      if (typeof startInGameMusic === "function") startInGameMusic();
     }
   }
 
-  // Resource Production & Food Spoilage
   updateEconomyAndSpoilage(dt);
+  updatePopulationAndCamps(dt);
 
-  // Active Camp Raid Skirmish
   if (typeof tickActiveCampRaid === "function") {
     tickActiveCampRaid(dt);
   }
@@ -98,42 +108,119 @@ function updateEconomyAndSpoilage(dt) {
   const res = game.resources;
   const w = game.workers || {};
   const lv = game.levels || {};
+  const eff = typeof getEfficiencyMult === "function" ? getEfficiencyMult() : 1;
 
-  // Basic production
-  res.wood += (w.wood || 0) * (1 + ((lv.wood || 1) - 1) * 0.35) * dt;
-  res.stone += (w.stone || 0) * (0.8 + ((lv.stone || 1) - 1) * 0.3) * dt;
-  res.coal += (w.coal || 0) * (0.5 + ((lv.coal || 1) - 1) * 0.25) * dt;
-  res.meat += (w.hunt || 0) * (0.9 + ((lv.hunt || 1) - 1) * 0.3) * dt;
+  if (!game.isNight) {
+    res.wood += (w.lumberjack || 0) * 0.25 * (1 + ((lv.lumberjack || 1) - 1) * 0.25) * eff * dt;
 
-  // Cooking Raw Meat -> Cooked Meals
-  const cooks = w.cook || 0;
-  if (cooks > 0 && res.meat > 0) {
-    const cooked = Math.min(res.meat, cooks * 0.8 * dt);
-    res.meat -= cooked;
-    res.meals += cooked * (1.2 + ((lv.cook || 1) - 1) * 0.2);
+    if ((w.mine || 0) > 0) {
+      const mL = lv.mine || 1;
+      const ticks = w.mine * eff * dt;
+      res.stone += ticks * 0.18;
+      res.coal += ticks * 0.20;
+      if (mL >= 2 && Math.random() < 0.45 * dt) res.iron += w.mine * 0.25;
+      if (mL >= 3 && Math.random() < 0.35 * dt) res.copper += w.mine * 0.25;
+      if (mL >= 4 && Math.random() < 0.25 * dt) res.diamond += w.mine * 0.20;
+      if (mL >= 5 && Math.random() < 0.15 * dt) res.uranium += w.mine * 0.15;
+      if (mL >= 6 && Math.random() < 0.10 * dt) res.plutonium += w.mine * 0.12;
+    }
+
+    res.rawMeat += (w.butcher || 0) * 0.22 * (1 + ((lv.butcher || 1) - 1) * 0.25) * eff * dt;
+
+    const cooks = w.kitchen || 0;
+    if (cooks > 0 && res.rawMeat > 0 && res.coal > 0) {
+      const rate = cooks * 0.24 * (1 + ((lv.kitchen || 1) - 1) * 0.25) * eff * dt;
+      const cooked = Math.min(res.rawMeat, res.coal, rate);
+      res.rawMeat -= cooked;
+      res.coal -= cooked;
+      res.meals += cooked;
+    }
+
+    // Blacksmith workers passively repair wall during daylight
+    const wallMax = (WALL_TIERS[game.wallIndex] || WALL_TIERS[0]).maxHp;
+    if (game.smithBuilt && (w.smith || 0) > 0 && game.wallHp < wallMax) {
+      const repairAmt = (w.smith || 0) * (0.6 + (lv.smith || 1) * 0.25) * dt;
+      game.wallHp = Math.min(wallMax, game.wallHp + repairAmt);
+    }
   }
 
-  // Food Spoilage / Rotting
-  if (res.meat > 0) {
-    res.meat = Math.max(0, res.meat - res.meat * 0.009 * dt);
+  // Food Spoilage
+  if (res.rawMeat > 0) {
+    res.rawMeat = Math.max(0, res.rawMeat - res.rawMeat * 0.008 * dt);
   }
   if (res.meals > 0) {
-    res.meals = Math.max(0, res.meals - res.meals * 0.002 * dt);
-  }
-
-  // Blacksmith workers passively repair wall during daylight
-  if (!game.isNight && (w.smith || 0) > 0 && game.wallHp < game.wallMaxHp) {
-    const repairAmt = (w.smith || 0) * 1.5 * dt;
-    game.wallHp = Math.min(game.wallMaxHp, game.wallHp + repairAmt);
+    res.meals = Math.max(0, res.meals - res.meals * 0.0015 * dt);
   }
 
   // Civilian meal consumption
-  const pop = game.pop || 5;
-  const mealNeed = pop * 0.08 * dt;
+  const pop = getTotalPop();
+  const mealNeed = pop * 0.04 * dt;
   if (res.meals >= mealNeed) {
     res.meals -= mealNeed;
-  } else if (res.meat >= mealNeed) {
-    res.meat -= mealNeed;
+  } else if (res.rawMeat >= mealNeed) {
+    res.rawMeat -= mealNeed;
+  }
+}
+
+function updatePopulationAndCamps(dt) {
+  const pop = getTotalPop();
+  game.peakPop = Math.max(game.peakPop || 5, pop);
+
+  // Grow babies into adults
+  if (Array.isArray(game.babyGrowList) && game.babyGrowList.length > 0) {
+    for (let i = game.babyGrowList.length - 1; i >= 0; i--) {
+      game.babyGrowList[i] -= dt;
+      if (game.babyGrowList[i] <= 0) {
+        game.babyGrowList.splice(i, 1);
+        game.babies = Math.max(0, (game.babies || 0) - 1);
+        game.civilians = (game.civilians || 0) + 1;
+        if (typeof addLog === "function") addLog("A child has grown into an adult villager!", "good");
+      }
+    }
+  }
+
+  // Births when housing & food available
+  if (!game.isNight && game.civilians >= 2 && pop < getMaxPop() && (game.resources.meals || 0) >= 8) {
+    game.reproTimer = (game.reproTimer || 0) + dt;
+    if (game.reproTimer >= 45) {
+      game.reproTimer = 0;
+      game.babies = (game.babies || 0) + 1;
+      game.babyGrowList.push(90);
+      if (typeof addLog === "function") addLog("A baby was born in the kingdom!", "good");
+    }
+  }
+
+  // Spawn Abandoned Camps in wilderness
+  game.abandonedCamps = (game.abandonedCamps || []).filter((c) => !c.cleared);
+  game.campSpawnTimer = (game.campSpawnTimer || 0) - dt;
+  if (game.campSpawnTimer <= 0 && game.abandonedCamps.length < 4) {
+    game.campSpawnTimer = 50;
+    const tier = Math.max(1, Math.min(game.telescopeLevel || 1, Math.ceil(game.day / 2)));
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 420 + tier * 160 + Math.random() * 180;
+    const hp = 60 + tier * 55;
+    game.abandonedCamps.push({
+      id: `camp_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      name: `Ruined Outpost`,
+      tier,
+      angle,
+      dist,
+      x: 400 + Math.cos(angle) * dist,
+      y: 300 + Math.sin(angle) * dist,
+      enemies: 3 + tier * 2,
+      zombieHp: hp,
+      maxZombieHp: hp,
+      survivors: Math.random() < 0.55 ? 1 : 0,
+      loot: {
+        wood: 25 * tier,
+        stone: 20 * tier,
+        iron: tier >= 2 ? 8 * tier : 0,
+        copper: tier >= 2 ? 6 * tier : 0,
+        diamond: tier >= 3 ? 3 * tier : 0,
+        meals: 8 * tier
+      },
+      cleared: false
+    });
   }
 }
 
@@ -149,6 +236,7 @@ function startNightWave() {
       isBoss: game.day % 5 === 0 && i === 0
     });
   }
+  if (typeof playZombieGroanSfx === "function") playZombieGroanSfx();
   if (typeof addLog === "function") {
     addLog(`Night falls! ${count} undead approach the perimeter wall!`, "bad");
   }
@@ -157,32 +245,28 @@ function startNightWave() {
 function updateNightCombat(dt) {
   if (!game.enemies || game.enemies.length === 0) return;
 
-  const w = game.workers || {};
-  const lv = game.levels || {};
-  const smithBonus = 1 + ((lv.smith || 1) - 1) * 0.15 + (w.smith || 0) * 0.05;
-  const soldierDps = (game.soldiers || 0) * (10 + (game.armorTier || 0) * 8) * smithBonus;
-  const towerDps = (game.towers || 0) * 14;
+  const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
+  const soldierDps = (game.soldiers || 0) * stats.dmg;
+  const relicMult = game.relics && game.relics.turretCore ? 1.5 : 1.0;
+  const towerDps = (game.towers || 0) * 14 * relicMult;
   const totalDps = (soldierDps + towerDps + 3) * dt;
 
-  // Damage front zombie
   const target = game.enemies[0];
   target.hp -= totalDps;
   if (target.hp <= 0) {
     game.enemies.shift();
-    game.enemiesKilled = (game.enemiesKilled || 0) + 1;
+    game.enemiesDefeated = (game.enemiesDefeated || 0) + 1;
     if (target.isBoss) {
-      game.bossesKilled = (game.bossesKilled || 0) + 1;
+      game.bossesDefeated = (game.bossesDefeated || 0) + 1;
     }
   }
 
-  // Remaining zombies attack wall
   let hordeDmg = 0;
   for (const e of game.enemies) {
     hordeDmg += e.dmg * dt * 0.35;
   }
   game.wallHp = Math.max(0, (game.wallHp || 100) - hordeDmg);
 
-  // Instant Game Over if Wall Breaks
   if (game.wallHp <= 0) {
     triggerKingdomFallen();
   }
@@ -191,41 +275,28 @@ function updateNightCombat(dt) {
 function triggerKingdomFallen() {
   if (game.gameOver) return;
   game.gameOver = true;
-  game.paused = true;
+  isPaused = true;
 
   if (typeof recordRunToLeaderboard === "function") {
-    recordRunToLeaderboard("Fallen");
+    recordRunToLeaderboard(true);
   }
   if (typeof syncLeaderboardToCloud === "function") {
     syncLeaderboardToCloud();
   }
   try {
-    localStorage.removeItem("kotd_save_v1");
+    const key = typeof SAVE_KEY !== "undefined" ? SAVE_KEY : "kotd_kingdom_save_v6";
+    localStorage.removeItem(key);
   } catch (e) {}
 
   const goScreen = document.getElementById("screen-gameover");
   const goDesc = document.getElementById("gameover-desc");
   if (goDesc) {
-    goDesc.textContent = `The perimeter wall broke! Your kingdom survived ${game.day} day(s) and slew ${game.enemiesKilled || 0} undead before being overrun.`;
+    goDesc.textContent = `The perimeter wall broke! Your kingdom survived ${game.day} day(s) and slew ${game.enemiesDefeated || 0} undead before being overrun.`;
   }
   if (goScreen) {
     goScreen.classList.remove("hidden");
+    goScreen.classList.add("active");
   }
-}
-
-function showScreen(screenId) {
-  const screens = ["screen-title", "screen-menu", "screen-leaderboard", "screen-gameover"];
-  screens.forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      if (id === screenId) {
-        el.classList.remove("hidden");
-        el.style.display = "";
-      } else {
-        el.classList.add("hidden");
-      }
-    }
-  });
 }
 
 function refreshMainMenuButtons() {
@@ -233,12 +304,15 @@ function refreshMainMenuButtons() {
   if (!btnCont) return;
   let hasSave = false;
   try {
-    hasSave = !!localStorage.getItem("kotd_save_v1");
+    const key = typeof SAVE_KEY !== "undefined" ? SAVE_KEY : "kotd_kingdom_save_v6";
+    hasSave = Boolean(localStorage.getItem(key));
   } catch (e) {}
-  if (hasSave) {
-    btnCont.classList.remove("hidden");
-  } else {
-    btnCont.classList.add("hidden");
+  btnCont.classList.toggle("hidden", !hasSave);
+
+  const rulerEl = document.getElementById("menu-ruler-name");
+  if (rulerEl && typeof loadLeaderboardData === "function") {
+    const lb = loadLeaderboardData();
+    rulerEl.textContent = lb.nameClaimed && lb.playerName ? `Ruler: ${lb.playerName}` : "Ruler: Unclaimed";
   }
 }
 
@@ -247,32 +321,48 @@ function launchNewKingdom() {
     game = defaultGameState();
   }
   game.started = true;
-  game.paused = false;
+  isPaused = false;
   game.gameOver = false;
 
-  showScreen(null);
+  showScreen("screen-play");
+  if (typeof resizeCanvas === "function") resizeCanvas();
+  if (typeof buildLeftSidebarDOM === "function") buildLeftSidebarDOM();
   if (typeof buildRightSidebarDOM === "function") buildRightSidebarDOM();
-  if (typeof updateHUD === "function") updateHUD();
+  if (typeof updateTopHUD === "function") updateTopHUD();
   if (typeof persistSaveGame === "function") persistSaveGame();
   if (typeof syncOnlineKingdomPresence === "function") syncOnlineKingdomPresence();
+  if (typeof startInGameMusic === "function") startInGameMusic();
 }
 
 function continueSavedKingdom() {
-  if (typeof loadSaveGame === "function") {
-    const loaded = loadSaveGame();
-    if (!loaded) {
-      launchNewKingdom();
-      return;
-    }
+  const loaded = typeof loadSaveGame === "function" ? loadSaveGame() : null;
+  if (!loaded) {
+    launchNewKingdom();
+    return;
   }
+  game = loaded;
+  const offline = typeof computeAndApplyOfflineEarnings === "function" ? computeAndApplyOfflineEarnings(game) : null;
+
   game.started = true;
-  game.paused = false;
+  isPaused = false;
   game.gameOver = false;
 
-  showScreen(null);
+  showScreen("screen-play");
+  if (typeof resizeCanvas === "function") resizeCanvas();
+  if (typeof buildLeftSidebarDOM === "function") buildLeftSidebarDOM();
   if (typeof buildRightSidebarDOM === "function") buildRightSidebarDOM();
-  if (typeof updateHUD === "function") updateHUD();
+  if (typeof updateTopHUD === "function") updateTopHUD();
   if (typeof syncOnlineKingdomPresence === "function") syncOnlineKingdomPresence();
+  if (typeof startInGameMusic === "function") startInGameMusic();
+
+  if (offline && offline.gains) {
+    const modal = document.getElementById("modal-offline");
+    const list = document.getElementById("offline-gains-list");
+    if (list && typeof formatCostStr === "function") {
+      list.textContent = `While away (${Math.floor(offline.elapsedSec / 60)}m): ${formatCostStr(offline.gains)}`;
+    }
+    if (modal) modal.classList.remove("hidden");
+  }
 }
 
 function renderLeaderboardScreen(category = "days") {
@@ -288,9 +378,9 @@ function renderLeaderboardScreen(category = "days") {
   if (personalEl) {
     personalEl.innerHTML = `
       <div class="lb-row"><span>Personal Best (Days)</span><strong>${lb.bestDays || (game ? game.day : 1)} Days</strong></div>
-      <div class="lb-row"><span>Total Horde Slain</span><strong>${lb.bestEnemies || (game ? game.enemiesKilled || 0 : 0)} Enemies</strong></div>
-      <div class="lb-row"><span>Bosses Slain</span><strong>${lb.bestBosses || (game ? game.bossesKilled || 0 : 0)} Bosses</strong></div>
-      <div class="lb-row"><span>Peak Population</span><strong>${lb.bestPop || (game ? game.pop || 5 : 5)} Citizens</strong></div>
+      <div class="lb-row"><span>Total Horde Slain</span><strong>${lb.bestEnemies || (game ? game.enemiesDefeated || 0 : 0)} Enemies</strong></div>
+      <div class="lb-row"><span>Bosses Slain</span><strong>${lb.bestBosses || (game ? game.bossesDefeated || 0 : 0)} Bosses</strong></div>
+      <div class="lb-row"><span>Peak Population</span><strong>${lb.bestPop || (game ? game.peakPop || 5 : 5)} Citizens</strong></div>
     `;
   }
 
@@ -301,9 +391,10 @@ function renderLeaderboardScreen(category = "days") {
         listEl.innerHTML = `<div class="lb-row"><span>No players ranked yet.</span></div>`;
         return;
       }
-      listEl.innerHTML = rows
+      const sorted = [...rows].sort((a, b) => (b[category] || 0) - (a[category] || 0));
+      listEl.innerHTML = sorted
         .map((r, idx) => {
-          const isMe = lb.playerName && r.name.toLowerCase() === lb.playerName.toLowerCase();
+          const isMe = lb.playerName && r.name && r.name.toLowerCase() === lb.playerName.toLowerCase();
           const metric =
             category === "enemies"
               ? `${r.enemies || 0} Slain`
@@ -313,7 +404,7 @@ function renderLeaderboardScreen(category = "days") {
               ? `${r.pop || 5} Pop`
               : `${r.days || 1} Days`;
           return `<div class="lb-row ${isMe ? "lb-me" : ""}">
-            <span>#${idx + 1} <strong>${r.name}${isMe ? " (You)" : ""}</strong></span>
+            <span>#${idx + 1} <strong>${r.name || "Unknown"}${isMe ? " (You)" : ""}</strong></span>
             <strong>${metric}</strong>
           </div>`;
         })
@@ -340,12 +431,12 @@ function openLeaderboardWithGate() {
 }
 
 function bindAllUIEvents() {
-  // Title Screen -> Main Menu (Click anywhere)
-  const goMenuFromTitle = (e) => {
+  const goMenuFromTitle = () => {
     const titleEl = document.getElementById("screen-title");
-    if (titleEl && !titleEl.classList.contains("hidden")) {
+    if (titleEl && (titleEl.classList.contains("active") || !titleEl.classList.contains("hidden"))) {
       refreshMainMenuButtons();
       showScreen("screen-menu");
+      if (typeof startMenuMusic === "function") startMenuMusic();
     }
   };
 
@@ -362,11 +453,10 @@ function bindAllUIEvents() {
   }
   document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
-      goMenuFromTitle(e);
+      goMenuFromTitle();
     }
   });
 
-  // Main Menu Buttons
   const btnNew = document.getElementById("btn-new-game");
   if (btnNew) btnNew.addEventListener("click", launchNewKingdom);
 
@@ -376,23 +466,34 @@ function bindAllUIEvents() {
   const btnLb = document.getElementById("btn-leaderboard");
   if (btnLb) btnLb.addEventListener("click", openLeaderboardWithGate);
 
-  const btnLbBack = document.getElementById("btn-lb-back");
-  if (btnLbBack) {
-    btnLbBack.addEventListener("click", () => {
-      refreshMainMenuButtons();
-      showScreen("screen-menu");
+  const btnInstr = document.getElementById("btn-instructions");
+  if (btnInstr) btnInstr.addEventListener("click", () => showScreen("screen-instructions"));
+
+  const btnSettings = document.getElementById("btn-settings");
+  if (btnSettings) btnSettings.addEventListener("click", () => showScreen("screen-settings"));
+
+  ["btn-lb-back", "btn-instr-back", "btn-settings-back", "btn-gameover-menu", "btn-play-menu"].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.addEventListener("click", () => {
+        if (typeof persistSaveGame === "function" && game && !game.gameOver) persistSaveGame();
+        refreshMainMenuButtons();
+        showScreen("screen-menu");
+        if (typeof startMenuMusic === "function") startMenuMusic();
+      });
+    }
+  });
+
+  const btnPause = document.getElementById("btn-pause");
+  if (btnPause) {
+    btnPause.addEventListener("click", () => {
+      isPaused = !isPaused;
+      btnPause.textContent = isPaused ? "▶ Resume" : "⏸ Pause";
+      const pauseModal = document.getElementById("modal-pause");
+      if (pauseModal) pauseModal.classList.toggle("hidden", !isPaused);
     });
   }
 
-  const btnGoMenu = document.getElementById("btn-gameover-menu");
-  if (btnGoMenu) {
-    btnGoMenu.addEventListener("click", () => {
-      refreshMainMenuButtons();
-      showScreen("screen-menu");
-    });
-  }
-
-  // Leaderboard Tabs
   document.querySelectorAll(".lb-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       document.querySelectorAll(".lb-tab").forEach((t) => t.classList.remove("active"));
@@ -401,15 +502,14 @@ function bindAllUIEvents() {
     });
   });
 
-  // Claim Name Modal
   const btnClaimSubmit = document.getElementById("btn-claim-submit");
   if (btnClaimSubmit) {
     btnClaimSubmit.addEventListener("click", async () => {
       const input = document.getElementById("input-claim-name");
       const errEl = document.getElementById("claim-error-msg");
       const rawName = input ? input.value.trim() : "";
-      if (!rawName || rawName.length < 3) {
-        if (errEl) errEl.textContent = "Name must be at least 3 characters.";
+      if (!rawName || rawName.length < 2) {
+        if (errEl) errEl.textContent = "Name must be at least 2 characters.";
         return;
       }
       if (typeof claimUniqueUsername === "function") {
@@ -421,6 +521,7 @@ function bindAllUIEvents() {
       }
       const gateModal = document.getElementById("modal-claim-name");
       if (gateModal) gateModal.classList.add("hidden");
+      refreshMainMenuButtons();
       showScreen("screen-leaderboard");
       renderLeaderboardScreen("days");
     });
@@ -434,12 +535,16 @@ function bindAllUIEvents() {
     });
   }
 
-  // Close Modals (Raid Report, Offline Report, Neighbor Inspect)
-  ["btn-close-raid-report", "btn-close-offline", "btn-close-neighbor"].forEach((id) => {
+  const btnSendRaid = document.getElementById("btn-send-raid");
+  if (btnSendRaid && typeof startAnimatedCampRaid === "function") {
+    btnSendRaid.addEventListener("click", startAnimatedCampRaid);
+  }
+
+  ["btn-close-raid-report", "btn-close-offline", "btn-close-neighbor", "btn-close-camp", "btn-close-merchant"].forEach((id) => {
     const btn = document.getElementById(id);
     if (btn) {
       btn.addEventListener("click", () => {
-        const modal = btn.closest(".modal-overlay");
+        const modal = btn.closest(".modal-overlay, .modal");
         if (modal) modal.classList.add("hidden");
       });
     }
@@ -448,11 +553,15 @@ function bindAllUIEvents() {
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
+    if (typeof loadSettings === "function") loadSettings();
+    if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
     bindAllUIEvents();
     refreshMainMenuButtons();
     requestAnimationFrame(gameLoop);
   });
 } else {
+  if (typeof loadSettings === "function") loadSettings();
+  if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
   bindAllUIEvents();
   refreshMainMenuButtons();
   requestAnimationFrame(gameLoop);
