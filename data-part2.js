@@ -1,4 +1,4 @@
-// data-part2.js - Supabase REST Leaderboard, Offline Earnings (÷ 100), Camps, Save State & Economy Helpers
+// data-part2.js - Supabase REST Leaderboard, Offline Earnings (÷ 100), Save State & Economy Helpers
 
 const SUPABASE_URL = "https://ykqysczfjdgmknmtpajw.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_hhWfM0PSWiahVeAG8EtWmg_l3UGgiyP";
@@ -207,113 +207,6 @@ function recordRunToLeaderboard(isFinal = false) {
   saveLeaderboardData(lb);
 }
 
-function generateAbandonedCamps(maxTier, existingCamps = []) {
-  const camps = existingCamps.filter((c) => !c.cleared);
-  const targetCount = Math.min(8, 2 + maxTier * 2);
-  const campNames = [
-    "Collapsed Logging Outpost",
-    "Overgrown Roadside Camp",
-    "Abandoned Miner's Shack",
-    "Ruined Watchpost",
-    "Shattered Caravan",
-    "Forgotten Bunker",
-    "Old Quarry Encampment",
-    "Cursed Border Ruins"
-  ];
-
-  let attempts = 0;
-  while (camps.length < targetCount && attempts < 50) {
-    attempts++;
-    const tier = Math.min(maxTier, 1 + Math.floor(Math.random() * maxTier));
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 0.36 + tier * 0.03 + Math.random() * 0.025;
-
-    if (camps.some((c) => Math.abs(c.angle - angle) < 0.45 && Math.abs(c.dist - dist) < 0.08)) continue;
-
-    const zHp = 35 + tier * 40 + Math.floor(Math.random() * 25);
-    const zCount = 2 + tier * 2;
-    const survivors = Math.random() < (0.45 + tier * 0.1) ? (tier >= 3 && Math.random() < 0.4 ? 2 : 1) : 0;
-
-    const loot = {
-      wood: 25 * tier + Math.floor(Math.random() * 20),
-      stone: 20 * tier + Math.floor(Math.random() * 15),
-      meals: 4 + tier * 3
-    };
-    if (tier >= 2) loot.iron = 8 * tier + Math.floor(Math.random() * 8);
-    if (tier >= 2) loot.copper = 6 * tier + Math.floor(Math.random() * 6);
-    if (tier >= 3) loot.diamond = 3 + tier * 2;
-    if (tier >= 4) loot.uranium = 2 + Math.floor(Math.random() * 3);
-
-    camps.push({
-      id: `camp_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
-      name: campNames[Math.floor(Math.random() * campNames.length)],
-      tier,
-      angle,
-      dist,
-      enemyHp: zHp,
-      enemyMaxHp: zHp,
-      enemies: zCount,
-      survivors,
-      loot,
-      cleared: false
-    });
-  }
-  return camps;
-}
-
-function defaultGameState() {
-  return {
-    runId: `run_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
-    lastSavedAt: Date.now(),
-    day: 1,
-    isNight: false,
-    phaseTimer: DAY_DURATION,
-    civilians: 5,
-    babies: 0,
-    babyGrowList: [],
-    soldiers: 0,
-    soldierHpPool: 0,
-    trainProgress: 0,
-    homes: 2,
-    shrines: 0,
-    towers: 0,
-    telescopeLevel: 0,
-    abandonedCamps: [],
-    activeRaid: null,
-    hospitalBuilt: false,
-    hospitalLevel: 1,
-    reproProgress: 0,
-    reactorBuilt: false,
-    reactorFuelTimer: 0,
-    campBuilt: false,
-    smithBuilt: false,
-    armorIndex: 0,
-    happiness: 80,
-    relics: { turretCore: false, moraleBanner: false },
-    merchantHere: true,
-    merchantTrades: [],
-    resources: {
-      wood: 45, stone: 25, coal: 12, iron: 0, copper: 0,
-      diamond: 0, uranium: 0, plutonium: 0, rawMeat: 10, meals: 10
-    },
-    wallIndex: 0,
-    wallHp: 100,
-    workers: { lumberjack: 0, mine: 0, butcher: 0, kitchen: 0, camp: 0, smith: 0 },
-    levels: { lumberjack: 1, mine: 1, butcher: 1, kitchen: 1, camp: 1, smith: 1 },
-    nightZombieHp: 0,
-    nightZombieMaxHp: 0,
-    isBossNight: false,
-    bossHp: 0,
-    bossMaxHp: 0,
-    infectionTimer: 0,
-    enemiesDefeated: 0,
-    bossesDefeated: 0,
-    peakPop: 5,
-    runRecorded: false,
-    lastLog: "Outpost founded! Build a Telescope Tower to scout Abandoned Camps in the wilderness."
-  };
-}
-
 function loadSettings() {
   try {
     const r = localStorage.getItem(SETTINGS_KEY);
@@ -361,7 +254,7 @@ function computeAndApplyOfflineEarnings(state) {
   if (rawElapsedSec < 60) return null;
 
   const cappedSec = Math.min(86400, rawElapsedSec);
-  const offlineSimSec = cappedSec / 100; // Earnings divided by 100 while away
+  const offlineSimSec = cappedSec / 100;
 
   const happyMult = Math.max(0.25, (state.happiness || 80) / 100);
   const gains = {};
@@ -402,7 +295,6 @@ function computeAndApplyOfflineEarnings(state) {
     }
   }
 
-  // Patrolling soldiers scavenge small amounts of wood, stone, iron & meals at 1/100th speed
   if ((state.soldiers || 0) > 0) {
     const patrolPower = state.soldiers * (1 + (state.armorIndex || 0) * 0.4) * offlineSimSec;
     addGain("wood", patrolPower * 0.14);
