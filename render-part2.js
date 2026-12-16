@@ -1,448 +1,425 @@
-// render-part2.js - Main kingdom canvas renderer, expanded layout & mouse/tooltip hitboxes
+// render-part2.js - Canvas world rendering, neighbor kingdoms, expanded courtyard & click handlers
 
-function drawSpriteScaled(img, cx, cy, size, flipX) {
-  if (!img || !ctx) return;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  ctx.translate(cx, cy);
-  if (flipX) ctx.scale(-1, 1);
-  ctx.drawImage(img, -size / 2, -size / 2, size, size);
-  ctx.restore();
+const BUILDING_HITBOXES = {};
+const NEIGHBOR_HITBOXES = [];
+const CAMP_HITBOXES = [];
+
+function getCampWorldPos(camp, wb) {
+  if (typeof camp.angle === "number" && typeof camp.dist === "number") {
+    return {
+      x: wb.cx + Math.cos(camp.angle) * camp.dist,
+      y: wb.cy + Math.sin(camp.angle) * camp.dist
+    };
+  }
+  return { x: camp.x || wb.cx + 320, y: camp.y || wb.cy };
 }
 
-function drawHpBarAbove(cx, cy, hp, maxHp, barW, fillColor) {
-  if (!ctx || maxHp <= 0) return;
-  const pct = Math.max(0, Math.min(1, hp / maxHp));
-  const x = cx - barW / 2;
-  const y = cy;
-  ctx.fillStyle = "rgba(10, 8, 14, 0.85)";
-  ctx.fillRect(x - 1, y - 1, barW + 2, 5);
-  ctx.fillStyle = fillColor;
-  ctx.fillRect(x, y, barW * pct, 3);
-}
+function drawBuildingBox(key, label, x, y, w, h, color, borderColor, levelText = "") {
+  BUILDING_HITBOXES[key] = { x, y, w, h, label };
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillRect(x + 3, y + 4, w, h);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
 
-function drawBuilding(x, y, w, h, roofColor, wallColor, label, active, tip, litWindows, onClick) {
-  ctx.fillStyle = "rgba(0,0,0,0.42)";
-  ctx.fillRect(x - w / 2 + 3, y - h / 2 + 4, w, h);
-
-  ctx.fillStyle = wallColor;
-  ctx.fillRect(x - w / 2, y - h / 2, w, h);
-  ctx.strokeStyle = active ? "#d4af37" : "#4a3f38";
-  ctx.lineWidth = active ? 2 : 1.4;
-  ctx.strokeRect(x - w / 2, y - h / 2, w, h);
-
-  ctx.fillStyle = roofColor;
-  ctx.beginPath();
-  ctx.moveTo(x - w / 2 - 4, y - h / 2 + 2);
-  ctx.lineTo(x, y - h / 2 - 11);
-  ctx.lineTo(x + w / 2 + 4, y - h / 2 + 2);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = litWindows ? "#ffd54f" : "#1c1821";
-  ctx.fillRect(x - w * 0.28, y - 2, 5, 5);
-  ctx.fillRect(x + w * 0.28 - 5, y - 2, 5, 5);
-
-  const labelW = Math.max(76, label.length * 5.2 + 12);
-  ctx.fillStyle = "rgba(16, 12, 20, 0.88)";
-  ctx.fillRect(x - labelW / 2, y + h / 2 + 2, labelW, 13);
-  ctx.fillStyle = active ? "#ffe28a" : "#c5bcc2";
-  ctx.font = "bold 8.5px Segoe UI, sans-serif";
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 11px Inter, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(label, x, y + h / 2 + 11.5);
-
-  if (tip || onClick) {
-    canvasHitboxes.push({ x: x - w / 2 - 5, y: y - h / 2 - 12, w: w + 10, h: h + 28, tip, onClick });
+  ctx.fillText(label, x + w / 2, y + h / 2 + (levelText ? -2 : 4));
+  if (levelText) {
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "10px Inter, sans-serif";
+    ctx.fillText(levelText, x + w / 2, y + h / 2 + 11);
   }
 }
 
-function renderKingdomCanvas() {
-  if (!canvas || !ctx || !game) return;
-  canvasHitboxes = [];
-  const sprites = buildLocalSprites();
+function drawNeighborKingdoms() {
+  NEIGHBOR_HITBOXES.length = 0;
+  if (!Array.isArray(onlineNeighbors) || onlineNeighbors.length === 0) return;
 
-  const parent = canvas.parentElement;
-  const r = parent ? parent.getBoundingClientRect() : { width: 900, height: 620 };
-  const targetW = Math.max(480, Math.floor(r.width || 900));
-  const targetH = Math.max(360, Math.floor(r.height || 620));
-  if (canvas.width !== targetW || canvas.height !== targetH) {
-    canvas.width = targetW;
-    canvas.height = targetH;
-  }
+  const wallColors = ["#854d0e", "#64748b", "#94a3b8", "#38bdf8", "#a855f7"];
+  const wallNames = ["Wood", "Stone", "Iron", "Diamond", "Plutonium"];
 
-  const W = canvas.width;
-  const H = canvas.height;
-  const { wx, wy, ww, wh, zoom, wallTier } = getWallBounds(W, H);
-  const teleLvl = game.telescopeLevel || 0;
+  onlineNeighbors.forEach((n, idx) => {
+    const pos = typeof getNeighborWorldPos === "function"
+      ? getNeighborWorldPos(idx, onlineNeighbors.length)
+      : { x: 800 + idx * 240, y: 200 };
+    const wIdx = Math.max(0, Math.min(4, Number(n.wall_index) || 0));
+    const size = 140 + wIdx * 16;
+    const left = pos.x - size / 2;
+    const top = pos.y - size / 2;
 
-  ctx.fillStyle = game.isNight ? "#0f1413" : "#22261b";
-  ctx.fillRect(0, 0, W, H);
-
-  if (teleLvl > 0) {
-    const scanRad = Math.min(W, H) * (0.38 + teleLvl * 0.04);
-    ctx.strokeStyle = "rgba(100, 181, 246, 0.22)";
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.arc(W * 0.5, H * 0.5, scanRad, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  if (teleLvl > 0 && Array.isArray(game.abandonedCamps)) {
-    game.abandonedCamps.forEach((camp) => {
-      if (camp.cleared || camp.tier > teleLvl) return;
-      const { campX, campY } = getCampWorldCoords(camp, W, H);
-
-      drawBuilding(
-        campX,
-        campY,
-        36,
-        22,
-        "#6d4c41",
-        "#3e2723",
-        `Camp T${camp.tier} (${camp.enemies})`,
-        true,
-        `<strong>${camp.name} (Tier ${camp.tier})</strong>Guarded by <b>${camp.enemies} Camp Zombies</b> (${Math.ceil(camp.enemyHp)} HP).<br/>Loot: <b>${formatCost(camp.loot)}</b>${camp.survivors > 0 ? `<br/>Stranded Survivors: <b>+${camp.survivors}</b>` : ""}<br/><em>Click during Day to march Soldiers on a raid!</em>`,
-        false,
-        () => {
-          if (typeof raidAbandonedCamp === "function") raidAbandonedCamp(camp.id);
-        }
-      );
-
-      drawHpBarAbove(campX, campY - 22, camp.enemyHp, camp.enemyMaxHp, 38, "#ff7043");
-
-      const animF = Math.floor(performance.now() / 280) % 2;
-      drawSpriteScaled(sprites[`zombie_${animF}`], campX - 22, campY + 4, 20, false);
-
-      if (camp.survivors > 0) {
-        drawSpriteScaled(sprites.idle_0, campX + 22, campY + 4, 18, true);
-      }
+    NEIGHBOR_HITBOXES.push({
+      playerId: n.player_id,
+      data: n,
+      x: left - 16,
+      y: top - 34,
+      w: size + 32,
+      h: size + 58
     });
-  }
 
-  ctx.fillStyle = game.isNight ? "#19211e" : "#383b2c";
-  ctx.fillRect(wx, wy, ww, wh);
+    ctx.fillStyle = "rgba(30, 58, 138, 0.14)";
+    ctx.fillRect(left - 18, top - 18, size + 36, size + 36);
 
-  if (wallTier > 0) {
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
-    ctx.lineWidth = 1;
-    const step = Math.max(28, 42 * zoom);
-    for (let gx = wx + step; gx < wx + ww; gx += step) {
-      ctx.beginPath(); ctx.moveTo(gx, wy); ctx.lineTo(gx, wy + wh); ctx.stroke();
+    ctx.fillStyle = n.is_night ? "#0f172a" : "#14532d";
+    ctx.fillRect(left, top, size, size);
+
+    ctx.strokeStyle = wallColors[wIdx];
+    ctx.lineWidth = 5;
+    ctx.strokeRect(left, top, size, size);
+
+    ctx.fillStyle = "#f97316";
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    const homesToDraw = Math.min(8, Math.max(1, Number(n.homes) || 2));
+    for (let h = 0; h < homesToDraw; h++) {
+      const ang = (h / homesToDraw) * Math.PI * 2;
+      const hx = pos.x + Math.cos(ang) * (size * 0.28) - 8;
+      const hy = pos.y + Math.sin(ang) * (size * 0.28) - 7;
+      ctx.fillStyle = "#b45309";
+      ctx.fillRect(hx, hy, 16, 14);
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(hx, hy, 16, 14);
     }
-    for (let gy = wy + step; gy < wy + wh; gy += step) {
-      ctx.beginPath(); ctx.moveTo(wx, gy); ctx.lineTo(wx + ww, gy); ctx.stroke();
+
+    const towersToDraw = Math.min(4, Math.max(0, Number(n.towers) || 0));
+    const corners = [
+      [left - 6, top - 6],
+      [left + size - 6, top - 6],
+      [left - 6, top + size - 6],
+      [left + size - 6, top + size - 6]
+    ];
+    for (let t = 0; t < towersToDraw; t++) {
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(corners[t][0], corners[t][1], 12, 12);
     }
-  }
 
-  const wallDef = WALL_TIERS[game.wallIndex] || WALL_TIERS[0];
-  const wallColors = ["#8d5b34", "#9099a2", "#cfd8dc", "#4dd0e1", "#76ff03"];
-  const wColor = wallColors[game.wallIndex] || "#8d5b34";
-  ctx.strokeStyle = game.wallHp > 0 ? wColor : "#5c1d1d";
-  ctx.lineWidth = Math.max(3, (7 + game.wallIndex * 1.4) * zoom);
-  if (game.wallHp <= 0) ctx.setLineDash([8, 8]);
-  ctx.strokeRect(wx, wy, ww, wh);
-  ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+    ctx.fillRect(pos.x - 86, top - 44, 172, 34);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(pos.x - 86, top - 44, 172, 34);
 
-  drawHpBarAbove(wx + ww * 0.5, wy - 10, game.wallHp, wallDef.maxHp, Math.max(70, 120 * zoom), wColor);
+    ctx.fillStyle = "#4ade80";
+    ctx.font = "bold 10px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`🟢 ONLINE • ${n.name || "Ally"}`, pos.x, top - 30);
 
-  const towerCorners = [
-    [wx, wy],
-    [wx + ww, wy],
-    [wx, wy + wh],
-    [wx + ww, wy + wh]
-  ];
-  towerCorners.forEach(([tx, ty], i) => {
-    const sz = Math.max(16, 26 * zoom);
-    if (i < game.towers) {
-      ctx.fillStyle = "#d4af37";
-      ctx.fillRect(tx - sz / 2, ty - sz / 2, sz, sz);
-      ctx.strokeStyle = "#120e16";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(tx - sz / 2, ty - sz / 2, sz, sz);
-      canvasHitboxes.push({
-        x: tx - sz / 2 - 2,
-        y: ty - sz / 2 - 2,
-        w: sz + 4,
-        h: sz + 4,
-        tip: `<strong>Watchtower #${i + 1}</strong>Fires golden arrows at zombies at night.`
-      });
-    } else {
-      ctx.fillStyle = wColor;
-      ctx.fillRect(tx - 6, ty - 6, 12, 12);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "10px Inter, sans-serif";
+    ctx.fillText(`Day ${n.day || 1} • Pop ${n.pop || 0} • ${wallNames[wIdx]} Wall`, pos.x, top - 16);
+  });
+}
+
+function drawAbandonedCamps(wb) {
+  CAMP_HITBOXES.length = 0;
+  if (!game || !Array.isArray(game.abandonedCamps)) return;
+
+  game.abandonedCamps.forEach((camp) => {
+    if (camp.cleared) return;
+    const pos = getCampWorldPos(camp, wb);
+    camp.x = pos.x;
+    camp.y = pos.y;
+    const isSelected = camp.id === selectedCampId;
+    const isBeingRaided = game.activeRaid && game.activeRaid.campId === camp.id;
+    const w = 78;
+    const h = 54;
+    const x = pos.x - w / 2;
+    const y = pos.y - h / 2;
+
+    CAMP_HITBOXES.push({ id: camp.id, x, y, w, h });
+
+    ctx.fillStyle = isBeingRaided ? "rgba(220, 38, 38, 0.25)" : "rgba(120, 53, 15, 0.22)";
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 46, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#451a03";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = isSelected || isBeingRaided ? "#fbbf24" : "#92400e";
+    ctx.lineWidth = isSelected || isBeingRaided ? 3 : 2;
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.fillStyle = "#fef3c7";
+    ctx.font = "bold 10px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`⛺ ${camp.name}`, pos.x, y - 8);
+    ctx.fillStyle = "#fca5a5";
+    ctx.fillText(`Lv.${camp.tier} • ${Math.max(0, Math.ceil(camp.zombieHp))}/${camp.maxZombieHp} HP`, pos.x, y + h + 13);
+
+    if (camp.maxZombieHp > 0) {
+      const pct = Math.max(0, Math.min(1, camp.zombieHp / camp.maxZombieHp));
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(x + 6, y + h - 10, w - 12, 5);
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(x + 6, y + h - 10, (w - 12) * pct, 5);
     }
   });
+}
 
-  const cx = W * 0.5;
-  const cy = wy + wh * 0.52;
-  ctx.fillStyle = "#4e342e";
-  ctx.beginPath();
-  ctx.arc(cx, cy, Math.max(7, 11 * zoom), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#ff7043";
-  ctx.beginPath();
-  ctx.arc(cx, cy, Math.max(4, 6 * zoom) + Math.sin(performance.now() / 110) * 1.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  const bw = Math.max(30, 44 * zoom);
-  const bh = Math.max(16, 24 * zoom);
-
-  const homeCols = Math.min(5, 3 + wallTier);
-  const homeW = Math.max(24, 34 * zoom);
-  const homeH = Math.max(14, 20 * zoom);
-  const homeGapX = Math.max(homeW + 14, (ww * 0.56) / Math.max(1, homeCols - 1));
-  const homeGapY = Math.max(homeH + 20, wh * 0.12);
-
-  for (let i = 0; i < game.homes; i++) {
-    const col = i % homeCols;
-    const row = Math.floor(i / homeCols);
-    const hx = cx + (col - (homeCols - 1) * 0.5) * homeGapX;
-    const hy = wy + wh * 0.35 + row * homeGapY;
-    drawBuilding(
-      hx,
-      hy,
-      homeW,
-      homeH,
-      "#8e2430",
-      "#5d4037",
-      `Home #${i + 1}`,
-      true,
-      `<strong>Home #${i + 1}</strong>Houses 4 people & shelters civilians at night.`,
-      game.isNight
-    );
+function renderGameCanvas(dt = 0.016) {
+  if (!canvas || !ctx) return;
+  if (canvas.width < 10 || canvas.height < 10) {
+    if (typeof resizeCanvas === "function") resizeCanvas();
   }
 
-  const northY = wy + wh * 0.13;
-  if (game.hospitalBuilt) {
-    drawBuilding(
-      cx,
-      northY,
-      bw,
-      bh,
-      "#eceff1",
-      "#b71c1c",
-      `Hospital Lv.${game.hospitalLevel}`,
-      true,
-      `<strong>Kingdom Hospital</strong>Nursery for Babies (${game.babies} growing).`,
-      true
-    );
+  const cw = canvas.width || 800;
+  const ch = canvas.height || 600;
+  ctx.clearRect(0, 0, cw, ch);
+
+  if (!game) {
+    ctx.fillStyle = "#090d16";
+    ctx.fillRect(0, 0, cw, ch);
+    return;
   }
 
-  if (game.reactorBuilt) {
-    const active = (game.reactorFuelTimer || 0) > 0;
-    drawBuilding(
-      cx + ww * 0.24,
-      northY,
-      bw,
-      bh,
-      active ? "#76ff03" : "#546e7a",
-      "#263238",
-      active ? `Reactor (${Math.ceil(game.reactorFuelTimer)}s)` : "Reactor (Empty)",
-      active,
-      `<strong>Nuclear Power Reactor</strong>Fueled by Uranium or Plutonium (+30% Work Speed & +50% Tower DPS).`,
-      active
-    );
+  const isNight = Boolean(game.isNight);
+  ctx.fillStyle = isNight ? "#070b14" : "#132a1c";
+  ctx.fillRect(0, 0, cw, ch);
+
+  const zoom = typeof getCameraZoom === "function" ? getCameraZoom() : 1;
+  const rawWb = typeof getWallBounds === "function"
+    ? getWallBounds()
+    : { x: cw * 0.15, y: ch * 0.15, w: cw * 0.7, h: ch * 0.7, cx: cw / 2, cy: ch / 2 };
+
+  const wb = {
+    ...rawWb,
+    left: rawWb.x,
+    top: rawWb.y,
+    right: rawWb.x + rawWb.w,
+    bottom: rawWb.y + rawWb.h
+  };
+
+  ctx.save();
+  ctx.translate(wb.cx, wb.cy);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-wb.cx, -wb.cy);
+
+  // Wilderness grid lines
+  ctx.strokeStyle = isNight ? "rgba(30, 41, 59, 0.35)" : "rgba(34, 197, 94, 0.08)";
+  ctx.lineWidth = 1;
+  const gridStep = 80;
+  const span = 2600;
+  for (let gx = wb.cx - span; gx <= wb.cx + span; gx += gridStep) {
+    ctx.beginPath(); ctx.moveTo(gx, wb.cy - span); ctx.lineTo(gx, wb.cy + span); ctx.stroke();
+  }
+  for (let gy = wb.cy - span; gy <= wb.cy + span; gy += gridStep) {
+    ctx.beginPath(); ctx.moveTo(wb.cx - span, gy); ctx.lineTo(wb.cx + span, gy); ctx.stroke();
   }
 
-  if (teleLvl > 0) {
-    drawBuilding(
-      cx - ww * 0.24,
-      northY,
-      bw,
-      bh,
-      "#42a5f5",
-      "#283593",
-      `Scope Lv.${teleLvl}`,
-      true,
-      `<strong>Telescope Tower (Lv.${teleLvl})</strong>Zooms out camera & reveals Tier ${teleLvl} Abandoned Camps in the wilderness.`,
-      true
-    );
-  }
+  // Draw live online neighbor kingdoms & abandoned camps in the wilderness
+  drawNeighborKingdoms();
+  drawAbandonedCamps(wb);
 
-  const shrineSpots = [
-    [wx + ww * 0.11, cy],
-    [wx + ww * 0.89, cy],
-    [cx - ww * 0.12, wy + wh * 0.87],
-    [cx + ww * 0.12, wy + wh * 0.87]
+  // Courtyard ground
+  ctx.fillStyle = isNight ? "#0f172a" : "#1b4332";
+  ctx.fillRect(wb.left, wb.top, wb.w, wb.h);
+
+  // Perimeter Wall
+  const wallColors = ["#92400e", "#64748b", "#cbd5e1", "#38bdf8", "#c084fc"];
+  ctx.strokeStyle = wallColors[game.wallIndex || 0] || "#92400e";
+  ctx.lineWidth = 10;
+  ctx.strokeRect(wb.left, wb.top, wb.w, wb.h);
+
+  // Watchtowers on corners
+  const towerPositions = [
+    [wb.left - 14, wb.top - 14],
+    [wb.right - 14, wb.top - 14],
+    [wb.left - 14, wb.bottom - 14],
+    [wb.right - 14, wb.bottom - 14],
+    [wb.cx - 14, wb.top - 16],
+    [wb.cx - 14, wb.bottom - 12]
   ];
-  for (let s = 0; s < (game.shrines || 0); s++) {
-    const [sx, sy] = shrineSpots[s];
-    drawBuilding(
-      sx,
-      sy,
-      Math.max(22, 32 * zoom),
-      Math.max(14, 18 * zoom),
-      "#ff8a65",
-      "#6d4c41",
-      `Shrine #${s + 1}`,
-      true,
-      `<strong>Copper Shrine #${s + 1}</strong>Boosts Kingdom Happiness & Work Efficiency by +6%.`,
-      true
-    );
+  for (let t = 0; t < Math.min(towerPositions.length, game.towers || 0); t++) {
+    const [tx, ty] = towerPositions[t];
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(tx, ty, 28, 28);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(tx, ty, 28, 28);
   }
 
-  const stations = [
-    { key: "lumberjack", x: wx + ww * 0.13, y: wy + wh * 0.18, roof: "#558b2f", wall: "#4e342e", title: `Lumberjack (${game.workers.lumberjack})` },
-    { key: "mine", x: wx + ww * 0.87, y: wy + wh * 0.18, roof: "#546e7a", wall: "#37474f", title: `Mine Lv.${game.levels.mine} (${game.workers.mine})` },
-    { key: "butcher", x: wx + ww * 0.13, y: wy + wh * 0.82, roof: "#c62828", wall: "#5d4037", title: `Butcher (${game.workers.butcher})` },
-    { key: "kitchen", x: wx + ww * 0.87, y: wy + wh * 0.82, roof: "#ef6c00", wall: "#6d4c41", title: `Kitchen (${game.workers.kitchen})` }
-  ];
+  // Central Campfire
+  ctx.fillStyle = "rgba(249, 115, 22, 0.22)";
+  ctx.beginPath();
+  ctx.arc(wb.cx, wb.cy, 34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#f97316";
+  ctx.beginPath();
+  ctx.arc(wb.cx, wb.cy, 12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Work Stations anchored cleanly to inner wall edges/corners
+  Object.keys(BUILDING_HITBOXES).forEach((k) => delete BUILDING_HITBOXES[k]);
+  const pad = 22;
+  const bw = 96;
+  const bh = 46;
+
+  drawBuildingBox("lumberjack", "🪓 Lumberjack", wb.left + pad, wb.top + pad, bw, bh, "#713f12", "#f59e0b", `Lv.${game.levels.lumberjack} (${game.workers.lumberjack})`);
+  drawBuildingBox("mine", "⛏️ Mine", wb.right - bw - pad, wb.top + pad, bw, bh, "#334155", "#94a3b8", `Lv.${game.levels.mine} (${game.workers.mine})`);
+  drawBuildingBox("butcher", "🥩 Butcher", wb.left + pad, wb.bottom - bh - pad, bw, bh, "#7f1d1d", "#f87171", `Lv.${game.levels.butcher} (${game.workers.butcher})`);
+  drawBuildingBox("kitchen", "🍲 Kitchen", wb.right - bw - pad, wb.bottom - bh - pad, bw, bh, "#78350f", "#fbbf24", `Lv.${game.levels.kitchen} (${game.workers.kitchen})`);
+
   if (game.campBuilt) {
-    stations.push({ key: "camp", x: wx + ww * 0.34, y: wy + wh * 0.85, roof: "#6a1b9a", wall: "#37474f", title: `Camp (${game.workers.camp})` });
+    drawBuildingBox("camp", "⚔️ Barracks", wb.left + pad, wb.cy - bh / 2, bw, bh, "#1e3a8a", "#60a5fa", `Lv.${game.levels.camp} (${game.workers.camp})`);
   }
   if (game.smithBuilt) {
-    stations.push({ key: "smith", x: wx + ww * 0.66, y: wy + wh * 0.85, roof: "#d84315", wall: "#3e2723", title: `Blacksmith (${game.workers.smith})` });
+    drawBuildingBox("smith", "⚒️ Blacksmith", wb.right - bw - pad, wb.cy - bh / 2, bw, bh, "#4c1d95", "#c084fc", `Lv.${game.levels.smith} (${game.workers.smith})`);
   }
 
-  stations.forEach((st) => {
-    const active = (game.workers[st.key] || 0) > 0 && !game.isNight;
-    drawBuilding(
-      st.x,
-      st.y,
-      bw,
-      bh,
-      st.roof,
-      st.wall,
-      st.title,
-      active,
-      `<strong>${st.title}</strong>${BUILDING_DEFS[st.key].desc}`,
-      active
-    );
-  });
+  // Support Structures along north inner lane
+  let northX = wb.cx - 150;
+  const northY = wb.top + pad;
+  if (game.hospitalBuilt) {
+    drawBuildingBox("hospital", "🏥 Hospital", northX, northY, 88, 40, "#065f46", "#34d399", `Lv.${game.hospitalLevel}`);
+    northX += 98;
+  }
+  if (game.reactorBuilt) {
+    drawBuildingBox("reactor", "☢️ Reactor", northX, northY, 88, 40, "#164e63", "#22d3ee", game.reactorFuelTimer > 0 ? "ACTIVE" : "IDLE");
+    northX += 98;
+  }
+  if ((game.telescopeLevel || 0) > 0) {
+    drawBuildingBox("telescope", "🔭 Telescope", northX, northY, 94, 40, "#312e81", "#818cf8", `Lv.${game.telescopeLevel}`);
+  }
 
-  if (!game.isNight && game.merchantHere) {
-    const mx = cx;
-    const my = Math.min(H - 22, wy + wh + 22);
-    drawSpriteScaled(sprites.merchant, mx, my, Math.max(20, 28 * zoom), false);
-    ctx.fillStyle = "rgba(18, 12, 24, 0.9)";
-    ctx.fillRect(mx - 48, my + 12, 96, 14);
-    ctx.fillStyle = "#ffd54f";
-    ctx.font = "bold 8.5px Segoe UI, sans-serif";
+  // Homes arranged in a clean, non-overlapping grid around campfire
+  const totalHomes = Math.min(24, game.homes || 0);
+  const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
+  for (let i = 0; i < totalHomes; i++) {
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const hx = wb.cx - ((cols - 1) * 48) / 2 + col * 48 - 18;
+    const hy = wb.cy + 46 + row * 42;
+    if (hy + 30 < wb.bottom - bh - 28) {
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(hx, hy, 36, 28);
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(hx, hy, 36, 28);
+      ctx.fillStyle = "#fef3c7";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("🏠", hx + 18, hy + 18);
+    }
+  }
+
+  // Shrines along south-center lane
+  const totalShrines = Math.min(12, game.shrines || 0);
+  for (let s = 0; s < totalShrines; s++) {
+    const sx = wb.cx - ((totalShrines - 1) * 38) / 2 + s * 38 - 14;
+    const sy = wb.bottom - bh - 62;
+    ctx.fillStyle = "#581c87";
+    ctx.fillRect(sx, sy, 28, 28);
+    ctx.strokeStyle = "#e879f9";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(sx, sy, 28, 28);
+    ctx.fillStyle = "#fae8ff";
+    ctx.font = "12px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Merchant (Click)", mx, my + 22);
-    canvasHitboxes.push({
-      x: mx - 48,
-      y: my - 16,
-      w: 96,
-      h: 44,
-      tip: "<strong>Wandering Merchant</strong>Click to trade Copper, Diamond, Uranium & Plutonium!",
-      onClick: () => { if (typeof openMerchantModal === "function") openMerchantModal(); }
+    ctx.fillText("⛩️", sx + 14, sy + 19);
+  }
+
+  // Traveling Merchant
+  if (game.merchantActive) {
+    const mx = wb.cx - 58;
+    const my = wb.cy - 10;
+    BUILDING_HITBOXES.merchant = { x: mx - 12, y: my - 12, w: 40, h: 40, label: "Traveling Merchant" };
+    if (typeof drawUnitSprite === "function") {
+      drawUnitSprite(ctx, "merchant", Math.floor(performance.now() / 350) % 2, mx + 8, my + 8, 1.2, 1);
+    }
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "bold 10px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("🛒 Merchant", mx + 10, my - 5);
+  }
+
+  // Visual Civilians & Soldiers
+  const animFrame = Math.floor(performance.now() / 320) % 2;
+  if (Array.isArray(visualCivilians)) {
+    visualCivilians.forEach((c) => {
+      if (typeof drawUnitSprite === "function") {
+        drawUnitSprite(ctx, "idle", animFrame, c.x, c.y, 1.1, 1);
+      }
+    });
+  }
+  if (Array.isArray(visualSoldiers)) {
+    const sKey = `soldier_${Math.min(4, game.armorIndex || 0)}`;
+    visualSoldiers.forEach((s) => {
+      if (typeof drawUnitSprite === "function") {
+        drawUnitSprite(ctx, sKey, animFrame, s.x, s.y, 1.15, 1);
+      }
     });
   }
 
-  const animFrame = Math.floor(performance.now() / 260) % 2;
-  const unitSize = Math.max(16, 23 * zoom);
-
-  visualCivs.forEach((c) => {
-    if (c.sheltered) return;
-    const px = c.x * W;
-    const py = c.y * H;
-    const spr = sprites[`${c.role}_${animFrame}`] || sprites.idle_0;
-    drawSpriteScaled(spr, px, py, unitSize, c.dir < 0);
-    drawHpBarAbove(px, py - unitSize * 0.68, 25, 25, 16, "#66bb6a");
-  });
-
-  visualBabies.forEach((b) => {
-    const px = b.x * W;
-    const py = b.y * H;
-    drawSpriteScaled(sprites[`baby_${animFrame}`], px, py, Math.max(13, 17 * zoom), false);
-    drawHpBarAbove(px, py - 11, 10, 10, 12, "#f48fb1");
-  });
-
-  const armorTier = Math.min(4, game.armorIndex || 0);
-  const armorDef = ARMOR_TIERS[armorTier] || ARMOR_TIERS[0];
-  const perSoldierHp = game.soldiers > 0 ? Math.max(1, game.soldierHpPool / game.soldiers) : armorDef.hp;
-  visualSoldiers.forEach((s) => {
-    const px = s.x * W;
-    const py = s.y * H;
-    const spr = sprites[`soldier_${armorTier}_${animFrame}`] || sprites.soldier_0_0;
-    drawSpriteScaled(spr, px, py, unitSize + 2, s.dir < 0);
-    drawHpBarAbove(px, py - unitSize * 0.72, perSoldierHp, armorDef.hp, 20, "#29b6f6");
-  });
-
-  const perZombieHp = visualZombies.length > 0 ? Math.max(1, game.nightZombieHp / visualZombies.length) : 15;
-  visualZombies.forEach((z) => {
-    const px = z.x * W;
-    const py = z.y * H + Math.sin(z.wobble) * 2;
-    drawSpriteScaled(sprites[`zombie_${animFrame}`], px, py, unitSize + 1, z.dir < 0);
-    drawHpBarAbove(px, py - unitSize * 0.68, perZombieHp, 15, 16, "#ef5350");
-  });
-
-  if (game.isNight && game.isBossNight && game.bossHp > 0) {
-    const bx = cx;
-    const by = Math.max(26, wy - 30);
-    drawSpriteScaled(sprites.boss, bx, by, Math.max(28, 42 * zoom), false);
-    drawHpBarAbove(bx, by - 24, game.bossHp, game.bossMaxHp || 300, 60, "#ab47bc");
+  // Night Zombies
+  if (isNight && Array.isArray(game.enemies)) {
+    game.enemies.forEach((z, idx) => {
+      const ang = (idx / Math.max(1, game.enemies.length)) * Math.PI * 2;
+      const dist = Math.max(wb.w, wb.h) * 0.54 + (idx % 4) * 14;
+      const zx = wb.cx + Math.cos(ang) * dist;
+      const zy = wb.cy + Math.sin(ang) * dist;
+      if (typeof drawUnitSprite === "function") {
+        drawUnitSprite(ctx, z.isBoss ? "boss" : "zombie", animFrame, zx, zy, z.isBoss ? 1.6 : 1.1, Math.cos(ang) > 0 ? -1 : 1);
+      }
+    });
   }
 
-  if (game.isNight) {
-    ctx.fillStyle = "rgba(8, 12, 26, 0.28)";
-    ctx.fillRect(0, 0, W, H);
-  }
-
-  visualProjectiles.forEach((p) => {
-    const t = 1 - p.life / p.maxLife;
-    const ax = p.x + (p.tx - p.x) * t;
-    const ay = p.y + (p.ty - p.y) * t;
-    ctx.strokeStyle = "#ffd54f";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(ax, ay);
-    ctx.lineTo(ax - (p.tx - p.x) * 0.06, ay - (p.ty - p.y) * 0.06);
-    ctx.stroke();
-  });
-
-  visualSlashes.forEach((sl) => {
-    ctx.strokeStyle = "#4dd0e1";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(sl.x, sl.y, 15, -0.8, 1.1);
-    ctx.stroke();
-  });
-
-  floatingNumbers.forEach((fn) => {
-    ctx.fillStyle = fn.color;
-    ctx.font = "bold 11px Segoe UI, sans-serif";
+  // Floating Texts
+  if (Array.isArray(floatingTexts)) {
+    ctx.font = "bold 12px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(fn.text, fn.x, fn.y);
-  });
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 22 * dt;
+      ft.life -= dt;
+      ctx.fillStyle = ft.color || "#fde047";
+      ctx.fillText(ft.text, ft.x, ft.y);
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+  }
+
+  ctx.restore();
 }
+window.renderWorld = renderGameCanvas;
 
 if (canvas) {
-  canvas.addEventListener("mousemove", (e) => {
-    if (!game) return;
-    const r = canvas.getBoundingClientRect();
-    const mx = e.clientX - r.left;
-    const my = e.clientY - r.top;
-    for (let i = canvasHitboxes.length - 1; i >= 0; i--) {
-      const hb = canvasHitboxes[i];
-      if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) {
-        if (hb.tip && typeof showTooltip === "function") showTooltip(hb.tip, e.clientX, e.clientY);
-        canvas.style.cursor = hb.onClick ? "pointer" : "default";
+  canvas.addEventListener("click", (e) => {
+    if (!game || isPaused) return;
+    const rect = canvas.getBoundingClientRect();
+    const pt = typeof screenToWorld === "function"
+      ? screenToWorld(e.clientX - rect.left, e.clientY - rect.top)
+      : { x: e.clientX - rect.left, y: e.clientY - rect.top };
+
+    // Check online neighbor kingdoms first
+    for (const nh of NEIGHBOR_HITBOXES) {
+      if (pt.x >= nh.x && pt.x <= nh.x + nh.w && pt.y >= nh.y && pt.y <= nh.y + nh.h) {
+        if (typeof openNeighborInspectModal === "function") {
+          openNeighborInspectModal(nh.data);
+        }
         return;
       }
     }
-    canvas.style.cursor = "default";
-    if (typeof hideTooltip === "function") hideTooltip();
-  });
 
-  canvas.addEventListener("mouseleave", () => {
-    canvas.style.cursor = "default";
-    if (typeof hideTooltip === "function") hideTooltip();
-  });
-
-  canvas.addEventListener("click", (e) => {
-    if (!game) return;
-    const r = canvas.getBoundingClientRect();
-    const mx = e.clientX - r.left;
-    const my = e.clientY - r.top;
-    for (let i = canvasHitboxes.length - 1; i >= 0; i--) {
-      const hb = canvasHitboxes[i];
-      if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h && hb.onClick) {
-        hb.onClick();
+    // Check abandoned camps
+    for (const ch of CAMP_HITBOXES) {
+      if (pt.x >= ch.x && pt.x <= ch.x + ch.w && pt.y >= ch.y && pt.y <= ch.y + ch.h) {
+        selectedCampId = ch.id;
+        if (typeof openCampScavengeModal === "function") {
+          openCampScavengeModal(ch.id);
+        }
         return;
       }
+    }
+
+    // Check merchant
+    const m = BUILDING_HITBOXES.merchant;
+    if (m && pt.x >= m.x && pt.x <= m.x + m.w && pt.y >= m.y && pt.y <= m.y + m.h) {
+      if (typeof openMerchantModal === "function") openMerchantModal();
     }
   });
 }
