@@ -340,7 +340,7 @@ function buildLeftSidebarDOM() {
     },
     {
       title: game.campBuilt ? `⚔️ Training Camp (Built)` : `⚔️ Build Training Camp`,
-      desc: `Unlocks Soldier recruitment to defend walls and raid Abandoned Camps.`,
+      desc: `Assign workers to the Training Camp workstation to automatically train Soldiers.`,
       cost: game.campBuilt ? null : getCampBuildCost(),
       disabled: game.campBuilt,
       btnText: game.campBuilt ? "Built" : "Construct",
@@ -349,21 +349,7 @@ function buildLeftSidebarDOM() {
         if (game.campBuilt || !canAfford(c)) return;
         spendCost(c);
         game.campBuilt = true;
-        addLog("Training Camp constructed!", "good");
-      }
-    },
-    {
-      title: `🛡️ Train Soldier (${game.soldiers})`,
-      desc: `Converts 1 Idle Worker into an armored Soldier (${getSoldierStats().hp} HP, ${getSoldierStats().dmg} DMG).`,
-      cost: { meals: 15, iron: 5 },
-      isLocked: () => !game.campBuilt || getIdleWorkers() <= 0,
-      btnText: !game.campBuilt ? "Need Camp" : "Train Soldier",
-      onClick: () => {
-        if (!game.campBuilt || getIdleWorkers() <= 0 || !canAfford({ meals: 15, iron: 5 })) return;
-        spendCost({ meals: 15, iron: 5 });
-        game.civilians -= 1;
-        game.soldiers += 1;
-        addLog("Trained a new Soldier at the Training Camp!", "good");
+        addLog("Training Camp constructed! Assign workers in the right panel to train Soldiers.", "good");
       }
     },
     {
