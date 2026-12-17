@@ -2,7 +2,7 @@
 // data-part1.js - Core Constants, Tiers, Merchant & Economy Helpers
 // ============================================================================
 
-const SUPABASE_URL = "https://ykqysczfjdgmknmtpajw.supabase.co";
+const SUPABASE_URL = "https://supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_hhWfM0PSWiahVeAG8EtWmg_l3UGgiyP";
 const SAVE_KEY = "kotd_kingdom_save_v6";
 const SETTINGS_KEY = "kotd_settings_v6";
@@ -11,13 +11,13 @@ const DAY_DURATION = 600;
 const NIGHT_DURATION = 300;
 
 const WALL_TIERS = [
-  { name: "Wooden Palisade", maxHp: 250, cost: { wood: 45, stone: 15 } },
-  { name: "Reinforced Timber", maxHp: 600, cost: { wood: 110, stone: 60 } },
-  { name: "Cobblestone Wall", maxHp: 1400, cost: { stone: 220, iron: 30 } },
-  { name: "Ironclad Rampart", maxHp: 3200, cost: { stone: 420, iron: 120, copper: 40 } },
-  { name: "Steel Bastion", maxHp: 7500, cost: { iron: 280, copper: 140, diamond: 25 } },
-  { name: "Diamond Citadel", maxHp: 18000, cost: { diamond: 90, uranium: 20 } },
-  { name: "Aegis Energy Barrier", maxHp: 45000, cost: { uranium: 60, plutonium: 25 } }
+  { tier: "Wood", name: "Wooden Palisade", maxHp: 250, cost: { wood: 45, stone: 15 } },
+  { tier: "Timber", name: "Reinforced Timber", maxHp: 600, cost: { wood: 110, stone: 60 } },
+  { tier: "Stone", name: "Cobblestone Wall", maxHp: 1400, cost: { stone: 220, iron: 30 } },
+  { tier: "Iron", name: "Ironclad Rampart", maxHp: 3200, cost: { stone: 420, iron: 120, copper: 40 } },
+  { tier: "Steel", name: "Steel Bastion", maxHp: 7500, cost: { iron: 280, copper: 140, diamond: 25 } },
+  { tier: "Diamond", name: "Diamond Citadel", maxHp: 18000, cost: { diamond: 90, uranium: 20 } },
+  { tier: "Plutonium", name: "Aegis Energy Barrier", maxHp: 45000, cost: { uranium: 60, plutonium: 25 } }
 ];
 
 const ARMOR_TIERS = [
@@ -47,6 +47,15 @@ const MERCHANT_TRADES = [
   { id: "m_relic_turret", label: "Relic: Turret Overdrive (+50% Tower DPS)", give: { diamond: 18, copper: 40 }, relic: "turretCore" },
   { id: "m_relic_harvest", label: "Relic: Golden Sickle (+25% Gather Rate)", give: { diamond: 15, iron: 60 }, relic: "goldenSickle" }
 ];
+
+const BUILDING_DEFS = {
+  lumberjack: { upgradeCost: () => getStationUpgradeCost("lumberjack") },
+  mine: { upgradeCost: () => getStationUpgradeCost("mine") },
+  butcher: { upgradeCost: () => getStationUpgradeCost("butcher") },
+  kitchen: { upgradeCost: () => getStationUpgradeCost("kitchen") },
+  camp: { upgradeCost: () => getStationUpgradeCost("camp") },
+  smith: { upgradeCost: () => getStationUpgradeCost("smith") }
+};
 
 let game = null;
 let isPaused = false;
@@ -128,7 +137,6 @@ function defaultGameState() {
     savedAt: Date.now()
   };
 }
-
 function getTotalPop() {
   if (!game) return 5;
   return (game.civilians || 0) + (game.soldiers || 0) + (game.babies || 0);
