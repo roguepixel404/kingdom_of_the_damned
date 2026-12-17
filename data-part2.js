@@ -130,7 +130,7 @@ function computeAndApplyOfflineEarnings(state) {
   return totalGained > 0 ? { elapsedSec: cappedSec, gains } : null;
 }
 
-// Helper: safe upsert without relying on on_conflict unique index; uses numeric Date.now() for bigint updated_at
+// Helper: safe upsert without relying on on_conflict unique index
 async function upsertTableByPlayerId(tableName, playerId, payload) {
   const headers = {
     apikey: window.SUPABASE_ANON_KEY,
@@ -176,11 +176,12 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
 
   const lb = loadLeaderboardData();
   const lowerClean = clean.toLowerCase();
+  const encodedKey = encodeURIComponent(lowerClean);
   const encodedExact = encodeURIComponent(clean.replace(/[%_]/g, "\$&"));
 
   try {
     const lbRes = await fetch(
-      `${window.SUPABASE_URL}/rest/v1/leaderboard?name=ilike.${encodedExact}&select=*`,
+      `${window.SUPABASE_URL}/rest/v1/leaderboard?or=(username_key.eq.${encodedKey},name.ilike.${encodedExact})&select=*`,
       {
         headers: {
           apikey: window.SUPABASE_ANON_KEY,
@@ -195,7 +196,7 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
 
     const rows = await lbRes.json();
     const existing = Array.isArray(rows)
-      ? rows.find((r) => String(r.name || "").trim().toLowerCase() === lowerClean)
+      ? rows.find((r) => String(r.username_key || r.name || "").trim().toLowerCase() === lowerClean)
       : null;
 
     if (existing) {
@@ -222,10 +223,11 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
       return { ok: true, mode: "login" };
     }
 
-    // New Ruler account registration (updated_at is bigint epoch ms)
+    // New Ruler account registration (includes username_key + bigint updated_at)
     const myId = lb.playerId || getOrCreatePlayerId();
     const newPayload = {
       player_id: myId,
+      username_key: lowerClean,
       name: clean,
       password: pass,
       days: Math.max(lb.bestDays || 1, game ? game.day || 1 : 1),
@@ -286,6 +288,7 @@ async function syncLeaderboardToCloud() {
   const myId = lb.playerId || getOrCreatePlayerId();
   const payload = {
     player_id: myId,
+    username_key: String(lb.playerName).trim().toLowerCase(),
     name: lb.playerName,
     days: Math.max(lb.bestDays || 1, game ? game.day || 1 : 1),
     enemies: Math.max(lb.bestEnemies || 0, game ? game.enemiesDefeated || 0 : 0),
