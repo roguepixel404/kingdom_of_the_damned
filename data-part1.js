@@ -309,9 +309,53 @@ function getReactorBuildCost() {
 
 function getStationUpgradeCost(key) {
   const lv = (game && game.levels && game.levels[key]) || 1;
+  const mult = Math.pow(1.55, lv - 1);
+
+  if (key === "lumberjack") {
+    return {
+      wood: Math.round(45 * mult),
+      stone: Math.round(30 * mult)
+    };
+  }
+  if (key === "mine") {
+    return {
+      wood: Math.round(40 * mult),
+      stone: Math.round(50 * mult),
+      coal: lv >= 2 ? Math.round(20 * Math.pow(1.45, lv - 2)) : 0
+    };
+  }
+  if (key === "butcher") {
+    return {
+      wood: Math.round(35 * mult),
+      stone: Math.round(25 * mult),
+      iron: lv >= 2 ? Math.round(12 * Math.pow(1.45, lv - 2)) : 0
+    };
+  }
+  if (key === "kitchen") {
+    return {
+      stone: Math.round(40 * mult),
+      coal: Math.round(25 * mult),
+      iron: lv >= 2 ? Math.round(15 * Math.pow(1.45, lv - 2)) : 0
+    };
+  }
+  if (key === "camp") {
+    return {
+      wood: Math.round(50 * mult),
+      stone: Math.round(45 * mult),
+      iron: Math.round(18 * Math.pow(1.45, lv - 1))
+    };
+  }
+  if (key === "smith") {
+    return {
+      stone: Math.round(55 * mult),
+      coal: Math.round(30 * mult),
+      iron: Math.round(22 * Math.pow(1.45, lv - 1))
+    };
+  }
+
   return {
-    wood: Math.round(55 * Math.pow(1.55, lv - 1)),
-    stone: Math.round(40 * Math.pow(1.55, lv - 1)),
+    wood: Math.round(45 * mult),
+    stone: Math.round(40 * mult),
     iron: lv >= 2 ? Math.round(15 * Math.pow(1.45, lv - 2)) : 0
   };
 }
