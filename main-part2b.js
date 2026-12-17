@@ -1,5 +1,5 @@
 // ============================================================================
-// main-part2b.js - Core Game Loop, Merchant Timer, Persistence, & Screen Routing
+// main-part2b.js - Core Game Loop, Day 5/10/15/20 Merchant, Gradual Scaling & Routing
 // ============================================================================
 
 let lastFrameTime = performance.now();
@@ -63,30 +63,21 @@ function updateSimulation(dt) {
   game.time = (game.time || 0) + dt;
   game.happiness = typeof calculateHappiness === "function" ? calculateHappiness() : 80;
 
-  // Wandering Merchant spawns during daylight (60s initial, then every 150s) and stays for 75s
-  if (!game.isNight) {
-    if (game.merchantActive) {
-      game.merchantTimer = (game.merchantTimer || 75) - dt;
-      if (game.merchantTimer <= 0) {
-        game.merchantActive = false;
-        game.merchantTimer = 150;
-        if (typeof addLog === "function") addLog("The Wandering Merchant packed up his wagon and departed.", "warn");
+  // Wandering Merchant visits all day on Day 5, Day 10, Day 15, Day 20, etc.
+  if (!game.isNight && game.day >= 5 && game.day % 5 === 0) {
+    if (game.merchantLastDay !== game.day) {
+      game.merchantLastDay = game.day;
+      game.merchantActive = true;
+      if (typeof MERCHANT_TRADES !== "undefined") {
+        const shuffled = [...MERCHANT_TRADES].sort(() => Math.random() - 0.5);
+        game.merchantOfferedIds = shuffled.slice(0, 6).map((t) => t.id);
       }
-    } else {
-      game.merchantTimer = (game.merchantTimer !== undefined ? game.merchantTimer : 60) - dt;
-      if (game.merchantTimer <= 0) {
-        game.merchantActive = true;
-        game.merchantTimer = 75;
-        if (typeof MERCHANT_TRADES !== "undefined") {
-          const shuffled = [...MERCHANT_TRADES].sort(() => Math.random() - 0.5);
-          game.merchantOfferedIds = shuffled.slice(0, 4).map((t) => t.id);
-        }
-        if (typeof addLog === "function") addLog("🛒 A Wandering Merchant arrived by the campfire! Click his wagon to trade.", "good");
+      if (typeof addLog === "function") {
+        addLog(`🛒 Day ${game.day}: The Wandering Merchant arrived by the campfire for the day!`, "good");
       }
     }
   } else if (game.merchantActive) {
     game.merchantActive = false;
-    game.merchantTimer = 120;
   }
 
   if ((game.reactorFuelTimer || 0) > 0) {
@@ -159,6 +150,19 @@ function updateEconomyAndSpoilage(dt) {
       res.rawMeat -= cooked;
       res.coal -= cooked;
       res.meals += cooked;
+    }
+
+    // Training Camp workers automatically train idle villagers into Soldiers
+    if (game.campBuilt && (w.camp || 0) > 0 && getIdleWorkers() > 0 && res.meals >= 15 && res.iron >= 5) {
+      game.trainTimer = (game.trainTimer || 0) + (w.camp || 0) * (1 + ((lv.camp || 1) - 1) * 0.25) * dt;
+      if (game.trainTimer >= 12) {
+        game.trainTimer = 0;
+        res.meals -= 15;
+        res.iron -= 5;
+        game.civilians -= 1;
+        game.soldiers += 1;
+        if (typeof addLog === "function") addLog("Training Camp trained a new Soldier!", "good");
+      }
     }
 
     const wallMax = (WALL_TIERS[game.wallIndex] || WALL_TIERS[0]).maxHp;
@@ -244,15 +248,21 @@ function updatePopulationAndCamps(dt) {
 }
 
 function startNightWave() {
-  const count = Math.floor(4 + game.day * 2.5);
+  const count = Math.floor(2 + game.day * 1.6);
+  const baseHp = 12 + Math.pow(game.day, 1.35) * 6;
+  const baseDmg = 1.2 + Math.pow(game.day, 1.2) * 0.6;
+
   game.enemies = new Array();
   for (let i = 0; i < count; i++) {
+    const isBoss = game.day % 5 === 0 && i === 0;
+    const hp = Math.round(isBoss ? baseHp * 3.5 : baseHp);
+    const dmg = Number((isBoss ? baseDmg * 2.2 : baseDmg).toFixed(1));
     game.enemies.push({
       id: i,
-      hp: 30 + game.day * 12,
-      maxHp: 30 + game.day * 12,
-      dmg: 4 + game.day * 1.5,
-      isBoss: game.day % 5 === 0 && i === 0
+      hp,
+      maxHp: hp,
+      dmg,
+      isBoss
     });
   }
   if (typeof playZombieGroanSfx === "function") playZombieGroanSfx();
@@ -267,8 +277,8 @@ function updateNightCombat(dt) {
   const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
   const soldierDps = (game.soldiers || 0) * stats.dmg;
   const relicMult = game.relics && game.relics.turretCore ? 1.5 : 1.0;
-  const towerDps = (game.towers || 0) * 14 * relicMult;
-  const totalDps = (soldierDps + towerDps + 3) * dt;
+  const towerDps = (game.towers || 0) * 16 * relicMult;
+  const totalDps = (soldierDps + towerDps + 2) * dt;
 
   const target = game.enemies[0];
   target.hp -= totalDps;
@@ -282,7 +292,7 @@ function updateNightCombat(dt) {
 
   let hordeDmg = 0;
   for (const e of game.enemies) {
-    hordeDmg += e.dmg * dt * 0.35;
+    hordeDmg += e.dmg * dt * 0.28;
   }
   game.wallHp = Math.max(0, (game.wallHp || 100) - hordeDmg);
 
