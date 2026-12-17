@@ -70,7 +70,6 @@ function updateSimulation(dt) {
     game.reactorFuelTimer = 180;
   }
 
-  // Day/Night Cycle (Counts down phaseTimer)
   if (!game.isNight) {
     game.phaseTimer -= dt;
     if (game.phaseTimer <= 0) {
@@ -136,7 +135,6 @@ function updateEconomyAndSpoilage(dt) {
       res.meals += cooked;
     }
 
-    // Blacksmith workers passively repair wall during daylight
     const wallMax = (WALL_TIERS[game.wallIndex] || WALL_TIERS[0]).maxHp;
     if (game.smithBuilt && (w.smith || 0) > 0 && game.wallHp < wallMax) {
       const repairAmt = (w.smith || 0) * (0.6 + (lv.smith || 1) * 0.25) * dt;
@@ -144,7 +142,6 @@ function updateEconomyAndSpoilage(dt) {
     }
   }
 
-  // Food Spoilage
   if (res.rawMeat > 0) {
     res.rawMeat = Math.max(0, res.rawMeat - res.rawMeat * 0.008 * dt);
   }
@@ -152,7 +149,6 @@ function updateEconomyAndSpoilage(dt) {
     res.meals = Math.max(0, res.meals - res.meals * 0.0015 * dt);
   }
 
-  // Civilian meal consumption
   const pop = getTotalPop();
   const mealNeed = pop * 0.04 * dt;
   if (res.meals >= mealNeed) {
@@ -161,12 +157,10 @@ function updateEconomyAndSpoilage(dt) {
     res.rawMeat -= mealNeed;
   }
 }
-
 function updatePopulationAndCamps(dt) {
   const pop = getTotalPop();
   game.peakPop = Math.max(game.peakPop || 5, pop);
 
-  // Grow babies into adults
   if (Array.isArray(game.babyGrowList) && game.babyGrowList.length > 0) {
     for (let i = game.babyGrowList.length - 1; i >= 0; i--) {
       game.babyGrowList[i] -= dt;
@@ -179,19 +173,19 @@ function updatePopulationAndCamps(dt) {
     }
   }
 
-  // Births when housing & food available
-  if (!game.isNight && game.civilians >= 2 && pop < getMaxPop() && (game.resources.meals || 0) >= 8) {
-    game.reproTimer = (game.reproTimer || 0) + dt;
+  // Births require Field Hospital, housing & food available (+25% speed per Hospital level)
+  if (game.hospitalBuilt && !game.isNight && game.civilians >= 2 && pop < getMaxPop() && (game.resources.meals || 0) >= 8) {
+    const reproSpeed = 1 + ((game.hospitalLevel || 1) - 1) * 0.25;
+    game.reproTimer = (game.reproTimer || 0) + dt * reproSpeed;
     if (game.reproTimer >= 45) {
       game.reproTimer = 0;
       game.babies = (game.babies || 0) + 1;
       game.babyGrowList.push(90);
-      if (typeof addLog === "function") addLog("A baby was born in the kingdom!", "good");
+      if (typeof addLog === "function") addLog("A baby was born at the Field Hospital!", "good");
     }
   }
 
-  // Spawn Abandoned Camps in wilderness
-  game.abandonedCamps = (game.abandonedCamps || []).filter((c) => !c.cleared);
+  game.abandonedCamps = (game.abandonedCamps || new Array()).filter((c) => !c.cleared);
   game.campSpawnTimer = (game.campSpawnTimer || 0) - dt;
   if (game.campSpawnTimer <= 0 && game.abandonedCamps.length < 4) {
     game.campSpawnTimer = 50;
@@ -226,7 +220,7 @@ function updatePopulationAndCamps(dt) {
 
 function startNightWave() {
   const count = Math.floor(4 + game.day * 2.5);
-  game.enemies = [];
+  game.enemies = new Array();
   for (let i = 0; i < count; i++) {
     game.enemies.push({
       id: i,
@@ -298,7 +292,6 @@ function triggerKingdomFallen() {
     goScreen.classList.add("active");
   }
 }
-
 function refreshMainMenuButtons() {
   const btnCont = document.getElementById("btn-continue-game");
   if (!btnCont) return;
@@ -472,7 +465,8 @@ function bindAllUIEvents() {
   const btnSettings = document.getElementById("btn-settings");
   if (btnSettings) btnSettings.addEventListener("click", () => showScreen("screen-settings"));
 
-  ["btn-lb-back", "btn-instr-back", "btn-settings-back", "btn-gameover-menu", "btn-play-menu"].forEach((id) => {
+  const backIds = ["btn-lb-back", "btn-instr-back", "btn-settings-back", "btn-gameover-menu", "btn-play-menu"];
+  backIds.forEach((id) => {
     const btn = document.getElementById(id);
     if (btn) {
       btn.addEventListener("click", () => {
@@ -540,29 +534,29 @@ function bindAllUIEvents() {
     btnSendRaid.addEventListener("click", startAnimatedCampRaid);
   }
 
-  ["btn-close-raid-report", "btn-close-offline", "btn-close-neighbor", "btn-close-camp", "btn-close-merchant"].forEach((id) => {
+  const closeIds = ["btn-close-raid-report", "btn-close-offline", "btn-close-neighbor", "btn-close-camp", "btn-close-merchant"];
+  closeIds.forEach((id) => {
     const btn = document.getElementById(id);
     if (btn) {
       btn.addEventListener("click", () => {
         const modal = btn.closest(".modal-overlay, .modal");
-        if (modal) modal.classList.add("hidden");
-      });
-    }
-  });
+if (modal) modal.classList.add("hidden");
+});
 }
-
+});
+}
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => {
-    if (typeof loadSettings === "function") loadSettings();
-    if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
-    bindAllUIEvents();
-    refreshMainMenuButtons();
-    requestAnimationFrame(gameLoop);
-  });
+document.addEventListener("DOMContentLoaded", () => {
+if (typeof loadSettings === "function") loadSettings();
+if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
+bindAllUIEvents();
+refreshMainMenuButtons();
+requestAnimationFrame(gameLoop);
+});
 } else {
-  if (typeof loadSettings === "function") loadSettings();
-  if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
-  bindAllUIEvents();
-  refreshMainMenuButtons();
-  requestAnimationFrame(gameLoop);
+if (typeof loadSettings === "function") loadSettings();
+if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
+bindAllUIEvents();
+refreshMainMenuButtons();
+requestAnimationFrame(gameLoop);
 }
