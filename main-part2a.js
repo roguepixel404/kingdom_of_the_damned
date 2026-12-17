@@ -60,7 +60,6 @@ function formatCostStr(cost) {
 
 function refreshAffordabilityStates() {
   if (!game) return;
-  // Unlock/lock left-sidebar construction buttons as resources change
   document.querySelectorAll("#construction-list .build-card").forEach((card) => {
     const btn = card.querySelector("button.btn-build");
     if (!btn || !btn._checkAffordable) return;
@@ -69,7 +68,6 @@ function refreshAffordabilityStates() {
     btn.classList.toggle("disabled", !can);
   });
 
-  // Unlock/lock right-sidebar workstation upgrade buttons & update live rate text
   document.querySelectorAll("#workstations-list .station-card").forEach((card) => {
     const upgBtn = card.querySelector("button.btn-upg");
     if (upgBtn && upgBtn._checkAffordable) {
@@ -117,7 +115,6 @@ function updateTopHUD() {
     wallFill.style.width = `${pct}%`;
   }
 
-  // Live Kingdom Happiness Pill
   const happy = typeof calculateHappiness === "function" ? calculateHappiness() : (game.happiness || 80);
   game.happiness = happy;
   const happyEl = document.getElementById("hud-happiness");
@@ -501,7 +498,7 @@ function tickActiveCampRaid(dt) {
   }
 
   if (game.soldiers <= 0) {
-    addLog(`💀 Your raid party at ${camp.name} was wiped out!`, "bad");
+addLog(💀 Your raid party at ${camp.name} was wiped out!, "bad");
 game.activeRaid = null;
 return;
 }
