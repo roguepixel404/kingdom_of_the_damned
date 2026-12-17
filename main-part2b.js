@@ -160,15 +160,19 @@ function updateEconomyAndSpoilage(dt) {
       if (mL >= 6 && Math.random() < 0.10 * dt) res.plutonium += w.mine * 0.12;
     }
 
-    res.rawMeat += (w.butcher || 0) * 0.22 * (1 + ((lv.butcher || 1) - 1) * 0.25) * eff * dt;
+    // Balanced Butcher & Kitchen buff: ~1.8x output + 1.5x meal yield per raw meat & coal, capped softly at 220 meals
+    const butcherRate = (w.butcher || 0) * 0.40 * (1 + ((lv.butcher || 1) - 1) * 0.28) * eff * dt;
+    if (res.rawMeat < 180) {
+      res.rawMeat += butcherRate;
+    }
 
     const cooks = w.kitchen || 0;
-    if (cooks > 0 && res.rawMeat > 0 && res.coal > 0) {
-      const rate = cooks * 0.24 * (1 + ((lv.kitchen || 1) - 1) * 0.25) * eff * dt;
+    if (cooks > 0 && res.rawMeat > 0 && res.coal > 0 && res.meals < 220) {
+      const rate = cooks * 0.44 * (1 + ((lv.kitchen || 1) - 1) * 0.28) * eff * dt;
       const cooked = Math.min(res.rawMeat, res.coal, rate);
       res.rawMeat -= cooked;
-      res.coal -= cooked;
-      res.meals += cooked;
+      res.coal -= cooked * 0.65;
+      res.meals += cooked * 1.45;
     }
 
     if (game.campBuilt && (w.camp || 0) > 0 && getIdleWorkers() > 0 && res.meals >= 15 && res.iron >= 5) {
@@ -190,15 +194,16 @@ function updateEconomyAndSpoilage(dt) {
     }
   }
 
+  // Gentler spoilage so cooked meals last through the night without stockpiling infinitely
   if (res.rawMeat > 0) {
-    res.rawMeat = Math.max(0, res.rawMeat - res.rawMeat * 0.008 * dt);
+    res.rawMeat = Math.max(0, res.rawMeat - res.rawMeat * 0.0055 * dt);
   }
   if (res.meals > 0) {
-    res.meals = Math.max(0, res.meals - res.meals * 0.0015 * dt);
+    res.meals = Math.max(0, res.meals - res.meals * 0.0012 * dt);
   }
 
   const pop = getTotalPop();
-  const mealNeed = pop * 0.04 * dt;
+  const mealNeed = pop * 0.036 * dt;
   if (res.meals >= mealNeed) {
     res.meals -= mealNeed;
   } else if (res.rawMeat >= mealNeed) {
@@ -758,7 +763,6 @@ function appendRealmChatRow(row) {
   const list = document.getElementById("realm-chat-messages");
   if (!list || !row) return;
 
-  // Deduplicate by database row ID so optimistic send + background poll never double-render
   if (row.id !== undefined && row.id !== null) {
     const numId = Number(row.id);
     if (renderedChatIds.has(numId)) return;
