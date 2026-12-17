@@ -387,7 +387,7 @@
     </div>
   </div>
 
-  <script>
+    <script>
     window.settings = window.settings || {
       musicVolume: 0.7,
       musicMuted: false,
@@ -396,7 +396,7 @@
       screenShake: true,
       showFps: false
     };
-    window.persistSettings = window.persistSettings || function () {
+    window.persistSettings = function () {
       try {
         localStorage.setItem("kotd_settings_v1", JSON.stringify(window.settings));
       } catch (e) {}
@@ -410,14 +410,25 @@
         s.musicMuted = !s.musicMuted;
         if (!s.musicMuted && s.musicVolume === 0) s.musicVolume = 0.7;
       } else if (type === "sfxVol") {
-s.sfxVolume = Math.max(0, Math.min(1, Number(val) / 100));
-s.sfxMuted = s.sfxVolume === 0;
-} else if (type === "sfxMute") {
-s.sfxMuted = !s.sfxMuted;
-if (!s.sfxMuted && s.sfxVolume === 0) s.sfxVolume = 0.8;
-} else if (type === "shake") {
-s.screenShake = !s.screenShake;
-}
-window.persistSettings();
-if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
-};
+        s.sfxVolume = Math.max(0, Math.min(1, Number(val) / 100));
+        s.sfxMuted = s.sfxVolume === 0;
+      } else if (type === "sfxMute") {
+        s.sfxMuted = !s.sfxMuted;
+        if (!s.sfxMuted && s.sfxVolume === 0) s.sfxVolume = 0.8;
+      } else if (type === "shake") {
+        s.screenShake = !s.screenShake;
+      }
+      window.persistSettings();
+      if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
+    };
+  </script>
+
+  <script src="data-part1.js?v=17"></script>
+  <script src="data-part2.js?v=17"></script>
+  <script src="render-part1.js?v=17"></script>
+  <script src="render-part2.js?v=17"></script>
+  <script src="main-part1.js?v=17"></script>
+  <script src="main-part2a.js?v=17"></script>
+  <script src="main-part2b.js?v=17"></script>
+</body>
+</html>
