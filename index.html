@@ -162,7 +162,8 @@
   <audio id="night-song" src="night.mp3" preload="auto"></audio>
 
   <!-- TITLE SCREEN -->
-  <section id="screen-title" class="screen active">
+    <section id="screen-title" class="screen active" onclick="this.classList.remove('active'); this.classList.add('hidden'); const m=document.getElementById('screen-menu'); if(m){m.classList.remove('hidden'); m.classList.add('active');} if(typeof refreshMainMenuButtons==='function') refreshMainMenuButtons(); if(typeof startMenuMusic==='function') startMenuMusic();">
+
     <div style="text-align:center; cursor:pointer; user-select:none;">
       <div style="font-size:14px; letter-spacing:4px; color:#c99a45; margin-bottom:10px;">SURVIVE THE ENDLESS NIGHT</div>
       <h1 style="font-size:46px; margin:0 0 18px; color:#f7d788; text-shadow:0 4px 20px rgba(0,0,0,0.9);">KINGDOM OF THE DAMNED</h1>
