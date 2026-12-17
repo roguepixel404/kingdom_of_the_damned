@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kingdom of the Damned</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
-  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=17" />
   <style>
     html, body {
       margin: 0;
@@ -282,17 +282,17 @@
       <h2 style="margin:0 0 14px; color:#f7d788;">⚙ Settings</h2>
       <div style="margin:12px 0; display:flex; justify-content:space-between; align-items:center;">
         <span>Music: <strong id="label-music-pct">70%</strong></span>
-        <input id="slider-music" type="range" min="0" max="100" value="70" oninput="settings.musicVolume=this.value/100; settings.musicMuted=(this.value==0); persistSettings(); syncAllSettingsUI();">
-        <button id="toggle-music" class="btn-toggle on" onclick="settings.musicMuted=!settings.musicMuted; persistSettings(); syncAllSettingsUI();">ON</button>
+        <input id="slider-music" type="range" min="0" max="100" value="70" oninput="updateSettingControl('musicVol', this.value)">
+        <button id="toggle-music" class="btn-toggle on" onclick="updateSettingControl('musicMute')">ON</button>
       </div>
       <div style="margin:12px 0; display:flex; justify-content:space-between; align-items:center;">
         <span>SFX: <strong id="label-sfx-pct">80%</strong></span>
-        <input id="slider-sfx" type="range" min="0" max="100" value="80" oninput="settings.sfxVolume=this.value/100; settings.sfxMuted=(this.value==0); persistSettings(); syncAllSettingsUI();">
-        <button id="toggle-sfx" class="btn-toggle on" onclick="settings.sfxMuted=!settings.sfxMuted; persistSettings(); syncAllSettingsUI();">ON</button>
+        <input id="slider-sfx" type="range" min="0" max="100" value="80" oninput="updateSettingControl('sfxVol', this.value)">
+        <button id="toggle-sfx" class="btn-toggle on" onclick="updateSettingControl('sfxMute')">ON</button>
       </div>
       <div style="margin:12px 0; display:flex; justify-content:space-between; align-items:center;">
         <span>Screen Shake</span>
-        <button id="toggle-shake" class="btn-toggle on" onclick="settings.screenShake=!settings.screenShake; persistSettings(); syncAllSettingsUI();">ON</button>
+        <button id="toggle-shake" class="btn-toggle on" onclick="updateSettingControl('shake')">ON</button>
       </div>
       <div style="margin:12px 0; display:flex; justify-content:space-between; align-items:center;">
         <span>Game Speed</span>
@@ -387,12 +387,37 @@
     </div>
   </div>
 
-  <script src="data-part1.js?v=16"></script>
-  <script src="data-part2.js?v=16"></script>
-  <script src="render-part1.js?v=16"></script>
-  <script src="render-part2.js?v=16"></script>
-  <script src="main-part1.js?v=16"></script>
-  <script src="main-part2a.js?v=16"></script>
-  <script src="main-part2b.js?v=16"></script>
-</body>
-</html>
+  <script>
+    window.settings = window.settings || {
+      musicVolume: 0.7,
+      musicMuted: false,
+      sfxVolume: 0.8,
+      sfxMuted: false,
+      screenShake: true,
+      showFps: false
+    };
+    window.persistSettings = window.persistSettings || function () {
+      try {
+        localStorage.setItem("kotd_settings_v1", JSON.stringify(window.settings));
+      } catch (e) {}
+    };
+    window.updateSettingControl = function (type, val) {
+      const s = window.settings;
+      if (type === "musicVol") {
+        s.musicVolume = Math.max(0, Math.min(1, Number(val) / 100));
+        s.musicMuted = s.musicVolume === 0;
+      } else if (type === "musicMute") {
+        s.musicMuted = !s.musicMuted;
+        if (!s.musicMuted && s.musicVolume === 0) s.musicVolume = 0.7;
+      } else if (type === "sfxVol") {
+s.sfxVolume = Math.max(0, Math.min(1, Number(val) / 100));
+s.sfxMuted = s.sfxVolume === 0;
+} else if (type === "sfxMute") {
+s.sfxMuted = !s.sfxMuted;
+if (!s.sfxMuted && s.sfxVolume === 0) s.sfxVolume = 0.8;
+} else if (type === "shake") {
+s.screenShake = !s.screenShake;
+}
+window.persistSettings();
+if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
+};
