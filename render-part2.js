@@ -1,4 +1,4 @@
-// render-part2.js - Canvas world rendering, 16-bit structures, expanded courtyard & drag/click handlers
+// render-part2.js - Canvas world rendering, 16-bit structures, night sheltering & drag/click handlers
 
 const BUILDING_HITBOXES = {};
 const NEIGHBOR_HITBOXES = [];
@@ -223,7 +223,6 @@ function renderGameCanvas(dt = 0.016) {
   ctx.translate(pan.x, pan.y);
   ctx.translate(-wb.cx, -wb.cy);
 
-  // Expanded wilderness grid lines to support 5x walls, drag panning & scroll zoom-out
   ctx.strokeStyle = isNight ? "rgba(30, 41, 59, 0.35)" : "rgba(34, 197, 94, 0.08)";
   ctx.lineWidth = 1;
   const gridStep = 100;
@@ -238,19 +237,16 @@ function renderGameCanvas(dt = 0.016) {
   drawNeighborKingdoms();
   drawAbandonedCamps(wb);
 
-  // Courtyard ground with 16-bit cobblestone cross-paths
   ctx.fillStyle = isNight ? "#0f172a" : "#1b4332";
   ctx.fillRect(wb.left, wb.top, wb.w, wb.h);
   ctx.fillStyle = isNight ? "#1e293b" : "#2d5a43";
   ctx.fillRect(wb.cx - 18, wb.top + 10, 36, wb.h - 20);
   ctx.fillRect(wb.left + 10, wb.cy - 16, wb.w - 20, 32);
 
-  // Perimeter Wall
   const wallColors = ["#92400e", "#64748b", "#cbd5e1", "#38bdf8", "#c084fc"];
   ctx.strokeStyle = wallColors[game.wallIndex || 0] || "#92400e";
   ctx.lineWidth = 10 + (game.wallIndex || 0) * 2;
   ctx.strokeRect(wb.left, wb.top, wb.w, wb.h);
-  // 16-Bit Watchtowers on corners & wall midpoints
   const towerPositions = [
     [wb.left - 14, wb.top - 14],
     [wb.right - 14, wb.top - 14],
@@ -268,7 +264,6 @@ function renderGameCanvas(dt = 0.016) {
     }
   }
 
-  // Central Campfire with stone ring & flickering pixel flames
   const flicker = Math.floor(performance.now() / 160) % 2;
   ctx.fillStyle = "rgba(249, 115, 22, 0.22)";
   ctx.beginPath();
@@ -283,7 +278,6 @@ function renderGameCanvas(dt = 0.016) {
   ctx.fillStyle = "#fde047";
   ctx.fillRect(wb.cx - 3, wb.cy - 6 - flicker * 2, 6, 5);
 
-  // Work Stations anchored cleanly to inner wall edges/corners
   Object.keys(BUILDING_HITBOXES).forEach((k) => delete BUILDING_HITBOXES[k]);
   const pad = 22;
   const bw = 96;
@@ -301,7 +295,6 @@ function renderGameCanvas(dt = 0.016) {
     drawBuildingBox("smith", "⚒️ Smithy", wb.right - bw - pad, wb.cy - bh / 2, bw, bh, "#4c1d95", "#c084fc", `Lv.${game.levels.smith} (${game.workers.smith})`);
   }
 
-  // Support Structures along north inner lane
   let northX = wb.cx - 150;
   const northY = wb.top + pad;
   if (game.hospitalBuilt) {
@@ -316,7 +309,6 @@ function renderGameCanvas(dt = 0.016) {
     drawBuildingBox("telescope", "🔭 Scope", northX, northY, 94, 40, "#312e81", "#818cf8", `Lv.${game.telescopeLevel}`);
   }
 
-  // 16-Bit Houses arranged in a clean, non-overlapping grid inside expanded courtyard
   const totalHomes = Math.min(80, game.homes || 0);
   const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
   for (let i = 0; i < totalHomes; i++) {
@@ -331,7 +323,6 @@ function renderGameCanvas(dt = 0.016) {
     }
   }
 
-  // 16-Bit Shrines along south-center lane
   const totalShrines = Math.min(24, game.shrines || 0);
   for (let s = 0; s < totalShrines; s++) {
     const sx = wb.cx - ((totalShrines - 1) * 38) / 2 + s * 38 - 14;
@@ -341,7 +332,6 @@ function renderGameCanvas(dt = 0.016) {
     }
   }
 
-  // Traveling Merchant with 16-bit Caravan Wagon
   if (game.merchantActive) {
     const mx = wb.cx - 64;
     const my = wb.cy - 10;
@@ -358,10 +348,10 @@ function renderGameCanvas(dt = 0.016) {
     ctx.fillText("🛒 Merchant", mx + 6, my - 18);
   }
 
-  // Visual Civilians with Job Uniforms & Tools + Soldiers
   const animFrame = Math.floor(performance.now() / 300) % 2;
   if (Array.isArray(visualCivilians)) {
     visualCivilians.forEach((c) => {
+      if (c.sheltered) return;
       if (typeof drawUnitSprite === "function") {
         drawUnitSprite(ctx, c.role || "idle", animFrame, c.x, c.y, 1.35, c.dir || 1);
       }
@@ -376,7 +366,6 @@ function renderGameCanvas(dt = 0.016) {
     });
   }
 
-  // Night Zombies
   if (isNight && Array.isArray(game.enemies)) {
     game.enemies.forEach((z, idx) => {
       const ang = (idx / Math.max(1, game.enemies.length)) * Math.PI * 2;
@@ -389,7 +378,6 @@ function renderGameCanvas(dt = 0.016) {
     });
   }
 
-  // Floating Texts
   if (Array.isArray(floatingTexts)) {
     ctx.font = "bold 12px Inter, sans-serif";
     ctx.textAlign = "center";

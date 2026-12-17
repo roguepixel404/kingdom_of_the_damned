@@ -1,4 +1,4 @@
-// render-part1.js - 16-Bit Pixel Art Sprite Renderer, +100% Wall Expansion, Scroll Zoom & Drag Pan
+// render-part1.js - 16-Bit Pixel Art Sprite Renderer, +100% Wall Expansion, Night Shelter & Drag/Scroll Zoom
 const canvas = document.getElementById("world-canvas") || document.getElementById("gameCanvas");
 const ctx = canvas ? canvas.getContext("2d") : null;
 
@@ -12,13 +12,13 @@ let isDraggingCanvas = false;
 let dragMoved = false;
 let dragLastPos = { x: 0, y: 0 };
 
-let clickHitboxes = [];
-let visualCivilians = [];
-let visualSoldiers = [];
-let visualZombies = [];
+let clickHitboxes = new Array();
+let visualCivilians = new Array();
+let visualSoldiers = new Array();
+let visualZombies = new Array();
 let visualBoss = null;
-let floatingTexts = [];
-let particles = [];
+let floatingTexts = new Array();
+let particles = new Array();
 let lastRenderTime = performance.now();
 
 function resizeCanvas() {
@@ -77,7 +77,6 @@ function getWallBounds() {
   const w = (canvas && canvas.width > 50) ? canvas.width : window.innerWidth;
   const h = (canvas && canvas.height > 50) ? canvas.height : window.innerHeight;
   const tier = (typeof game !== "undefined" && game) ? (game.wallIndex || 0) : 0;
-  // +100% courtyard size increase per wall tier (1x, 2x, 3x, 4x, 5x)
   const expansion = 1 + tier * 1.0;
   const baseW = Math.min(w * 0.62, 620) * expansion;
   const baseH = Math.min(h * 0.66, 500) * expansion;
@@ -149,6 +148,14 @@ function spawnParticles(x, y, color, count = 6) {
     });
   }
 }
+function getHomePosForIndex(i, wb) {
+  const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
+  const row = Math.floor(i / cols);
+  const col = i % cols;
+  const hx = wb.cx - ((cols - 1) * 48) / 2 + col * 48 - 18;
+  const hy = wb.cy + 46 + row * 42;
+  return { x: hx + 18, y: hy + 20 };
+}
 
 function getStationAnchor(job, wb) {
   const pad = 22;
@@ -168,7 +175,7 @@ function syncVisualAgents(dt) {
   const wb = getWallBounds();
   const w = game.workers || {};
 
-  const roles = [];
+  const roles = new Array();
   const jobKeys = ["lumberjack", "mine", "butcher", "kitchen", "camp", "smith"];
   jobKeys.forEach(k => {
     const count = Math.max(0, Math.floor(w[k] || 0));
@@ -192,13 +199,34 @@ function syncVisualAgents(dt) {
       ty: wb.cy,
       timer: Math.random() * 1.5,
       dir: 1,
-      role: "idle"
+      role: "idle",
+      sheltered: false
     });
   }
   while (visualCivilians.length > cappedRoles.length) visualCivilians.pop();
 
   visualCivilians.forEach((c, idx) => {
     c.role = cappedRoles[idx] || "idle";
+    if (game.isNight) {
+      const homeIdx = Math.min(Math.max(0, (game.homes || 1) - 1), Math.floor(idx / 4));
+      const homeDoor = getHomePosForIndex(homeIdx, wb);
+      c.tx = homeDoor.x;
+      c.ty = homeDoor.y;
+      const dx = c.tx - c.x;
+      const dy = c.ty - c.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 4) {
+        c.sheltered = false;
+        if (Math.abs(dx) > 0.5) c.dir = dx >= 0 ? 1 : -1;
+        c.x += (dx / d) * 44 * dt;
+        c.y += (dy / d) * 44 * dt;
+      } else {
+        c.sheltered = true;
+      }
+      return;
+    }
+
+    c.sheltered = false;
     c.timer -= dt;
     if (c.timer <= 0) {
       if (c.role !== "idle" && c.role !== "baby") {
@@ -259,9 +287,7 @@ function syncVisualAgents(dt) {
     }
   });
 }
-// ============================================================================
-// 16-BIT PIXEL ART SPRITE & BUILDING ENGINE
-// ============================================================================
+
 function pxRect(context, x, y, w, h, color) {
   context.fillStyle = color;
   context.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -284,7 +310,10 @@ window.draw16BitHouse = function(context, x, y, index = 0) {
   pxRect(context, 14, 15, 4, 6, "#78350f");
   pxRect(context, 17, 18, 1, 1, "#fbbf24");
 
-  const glow = (typeof game !== "undefined" && game && game.isNight) ? "#fef08a" : "#fde047";
+  const isNightTime = (typeof game !== "undefined" && game && game.isNight);
+  const hasResidents = (typeof game !== "undefined" && game) ? (index * 4 < (game.civilians || 0) + (game.babies || 0)) : true;
+  const glow = (isNightTime && hasResidents) ? "#fde047" : "#1e293b";
+
   pxRect(context, 6, 13, 5, 5, "#451a03");
   pxRect(context, 7, 14, 3, 3, glow);
   pxRect(context, 23, 13, 5, 5, "#451a03");
@@ -306,7 +335,6 @@ window.draw16BitHouse = function(context, x, y, index = 0) {
 
   context.restore();
 };
-
 window.draw16BitShrine = function(context, x, y) {
   context.save();
   context.translate(Math.round(x), Math.round(y));
@@ -387,6 +415,86 @@ window.draw16BitStation = function(context, key, x, y, w, h) {
   context.restore();
 };
 
+window.draw16BitOutpost = function(context, x, y, w, h, tier = 1, isBeingRaided = false) {
+  context.save();
+  context.translate(Math.round(x), Math.round(y));
+
+  pxRect(context, 3, 4, w, h, "rgba(0,0,0,0.45)");
+  pxRect(context, 4, 6, w - 8, h - 10, "#291d12");
+
+  for (let sx = 0; sx < w; sx += 7) {
+    const topH = (sx % 14 === 0) ? 7 : 5;
+    pxRect(context, sx, 2, 5, topH, "#78350f");
+    pxRect(context, sx + 1, 1, 3, 2, "#b45309");
+    pxRect(context, sx, h - 7, 5, 6, "#5c2b0e");
+  }
+
+  pxRect(context, 10, 14, 28, 18, "#451a03");
+  pxRect(context, 12, 12, 24, 4, "#991b1b");
+  pxRect(context, 15, 10, 18, 3, "#dc2626");
+  pxRect(context, 21, 20, 6, 12, "#0f172a");
+
+  pxRect(context, w - 26, 16, 12, 11, "#a16207");
+  pxRect(context, w - 25, 17, 10, 2, "#eab308");
+  pxRect(context, w - 22, 28, 9, 9, "#78350f");
+  if (tier >= 2) pxRect(context, w - 19, 25, 3, 3, "#38bdf8");
+
+  const f = Math.floor(performance.now() / 180) % 2;
+  pxRect(context, 14, h - 18, 12, 6, "#475569");
+  pxRect(context, 17, h - 20 - f, 6, 4, isBeingRaided ? "#ef4444" : "#f97316");
+  pxRect(context, 19, h - 19 - f, 2, 2, "#fde047");
+
+  context.restore();
+};
+
+window.draw16BitSupport = function(context, key, x, y, w, h, active = false) {
+  context.save();
+  context.translate(Math.round(x), Math.round(y));
+
+  pxRect(context, 2, 3, w, h, "rgba(0,0,0,0.4)");
+  pxRect(context, 0, 0, w, h, "#1e293b");
+
+  if (key === "hospital") {
+    pxRect(context, 2, 2, w - 4, h - 4, "#e2e8f0");
+    pxRect(context, 0, 0, w, 7, "#065f46");
+    pxRect(context, w / 2 - 2, 9, 4, 12, "#ef4444");
+    pxRect(context, w / 2 - 6, 13, 12, 4, "#ef4444");
+  } else if (key === "reactor") {
+    pxRect(context, 2, 2, w - 4, h - 4, "#334155");
+    pxRect(context, 10, 4, 14, 18, "#475569");
+    pxRect(context, w - 24, 4, 14, 18, "#475569");
+    const glow = active ? "#22d3ee" : "#64748b";
+    pxRect(context, w / 2 - 7, 7, 14, 12, glow);
+    if (active) pxRect(context, w / 2 - 4, 9, 8, 8, "#ecfeff");
+  } else if (key === "telescope") {
+    pxRect(context, 8, 12, w - 16, 12, "#312e81");
+    pxRect(context, 14, 5, w - 28, 8, "#4338ca");
+    pxRect(context, w / 2 - 2, 2, 16, 5, "#fbbf24");
+    pxRect(context, w / 2 + 12, 1, 4, 7, "#38bdf8");
+  }
+
+  context.restore();
+};
+
+window.draw16BitMerchantWagon = function(context, x, y) {
+  context.save();
+  context.translate(Math.round(x), Math.round(y));
+
+  pxRect(context, -18, 6, 36, 4, "rgba(0,0,0,0.45)");
+  pxRect(context, -16, -6, 32, 10, "#78350f");
+  pxRect(context, -14, -15, 28, 10, "#6b21a8");
+  pxRect(context, -14, -15, 28, 2, "#fbbf24");
+  pxRect(context, -10, -13, 4, 8, "#9333ea");
+  pxRect(context, 6, -13, 4, 8, "#9333ea");
+
+  pxRect(context, -13, 2, 7, 7, "#451a03");
+  pxRect(context, -11, 4, 3, 3, "#d97706");
+  pxRect(context, 6, 2, 7, 7, "#451a03");
+  pxRect(context, 8, 4, 3, 3, "#d97706");
+
+  context.restore();
+};
+
 window.drawUnitSprite = function(context, type, frame, x, y, scale = 1, dir = 1) {
   if (!context) return;
   context.save();
@@ -455,13 +563,12 @@ window.drawUnitSprite = function(context, type, frame, x, y, scale = 1, dir = 1)
     skin = "#22c55e";
     hair = "#090d16";
   } else if (type.startsWith("soldier")) {
-    const armorPalettes = [
-      { shirt: "#92400e", trim: "#fde68a", helm: "#78350f" },
-      { shirt: "#b45309", trim: "#fef3c7", helm: "#92400e" },
-      { shirt: "#94a3b8", trim: "#f8fafc", helm: "#cbd5e1" },
-      { shirt: "#06b6d4", trim: "#cffafe", helm: "#22d3ee" },
-      { shirt: "#9333ea", trim: "#f3e8ff", helm: "#c084fc" }
-    ];
+    const p0 = { shirt: "#92400e", trim: "#fde68a", helm: "#78350f" };
+    const p1 = { shirt: "#b45309", trim: "#fef3c7", helm: "#92400e" };
+    const p2 = { shirt: "#94a3b8", trim: "#f8fafc", helm: "#cbd5e1" };
+    const p3 = { shirt: "#06b6d4", trim: "#cffafe", helm: "#22d3ee" };
+    const p4 = { shirt: "#9333ea", trim: "#f3e8ff", helm: "#c084fc" };
+    const armorPalettes = new Array(p0, p1, p2, p3, p4);
     const idx = Math.min(4, parseInt(type.split("_")[1] || "0", 10));
     shirt = armorPalettes[idx].shirt;
     trim = armorPalettes[idx].trim;
@@ -506,94 +613,9 @@ window.drawUnitSprite = function(context, type, frame, x, y, scale = 1, dir = 1)
   } else if (type.startsWith("soldier")) {
     pxRect(context, -6, -3 + bob, 3, 6, trim);
     pxRect(context, 5, -9 + bob, 2, 10, "#f8fafc");
-    pxRect(context, 4, -1 + bob, 4, 1, "#fbbf24");
-  } else if (type === "zombie" || type === "boss") {
-    pxRect(context, 3, -3 + bob, 5, 2, skin);
-  }
-
-  context.restore();
-};
-window.draw16BitOutpost = function(context, x, y, w, h, tier = 1, isBeingRaided = false) {
-  context.save();
-  context.translate(Math.round(x), Math.round(y));
-
-  pxRect(context, 3, 4, w, h, "rgba(0,0,0,0.45)");
-  pxRect(context, 4, 6, w - 8, h - 10, "#291d12");
-
-  // Broken wooden palisade stakes around perimeter
-  for (let sx = 0; sx < w; sx += 7) {
-    const topH = (sx % 14 === 0) ? 7 : 5;
-    pxRect(context, sx, 2, 5, topH, "#78350f");
-    pxRect(context, sx + 1, 1, 3, 2, "#b45309");
-    pxRect(context, sx, h - 7, 5, 6, "#5c2b0e");
-  }
-
-  // Tattered bandit/ruin tent
-  pxRect(context, 10, 14, 28, 18, "#451a03");
-  pxRect(context, 12, 12, 24, 4, "#991b1b");
-  pxRect(context, 15, 10, 18, 3, "#dc2626");
-  pxRect(context, 21, 20, 6, 12, "#0f172a");
-
-  // Crates & loot barrels
-  pxRect(context, w - 26, 16, 12, 11, "#a16207");
-  pxRect(context, w - 25, 17, 10, 2, "#eab308");
-  pxRect(context, w - 22, 28, 9, 9, "#78350f");
-  if (tier >= 2) pxRect(context, w - 19, 25, 3, 3, "#38bdf8");
-
-  // Smoldering firepit
-  const f = Math.floor(performance.now() / 180) % 2;
-  pxRect(context, 14, h - 18, 12, 6, "#475569");
-  pxRect(context, 17, h - 20 - f, 6, 4, isBeingRaided ? "#ef4444" : "#f97316");
-  pxRect(context, 19, h - 19 - f, 2, 2, "#fde047");
-
-  context.restore();
-};
-
-window.draw16BitSupport = function(context, key, x, y, w, h, active = false) {
-  context.save();
-  context.translate(Math.round(x), Math.round(y));
-
-  pxRect(context, 2, 3, w, h, "rgba(0,0,0,0.4)");
-  pxRect(context, 0, 0, w, h, "#1e293b");
-
-  if (key === "hospital") {
-    pxRect(context, 2, 2, w - 4, h - 4, "#e2e8f0");
-    pxRect(context, 0, 0, w, 7, "#065f46");
-    pxRect(context, w / 2 - 2, 9, 4, 12, "#ef4444");
-    pxRect(context, w / 2 - 6, 13, 12, 4, "#ef4444");
-  } else if (key === "reactor") {
-    pxRect(context, 2, 2, w - 4, h - 4, "#334155");
-    pxRect(context, 10, 4, 14, 18, "#475569");
-    pxRect(context, w - 24, 4, 14, 18, "#475569");
-    const glow = active ? "#22d3ee" : "#64748b";
-    pxRect(context, w / 2 - 7, 7, 14, 12, glow);
-    if (active) pxRect(context, w / 2 - 4, 9, 8, 8, "#ecfeff");
-  } else if (key === "telescope") {
-    pxRect(context, 8, 12, w - 16, 12, "#312e81");
-    pxRect(context, 14, 5, w - 28, 8, "#4338ca");
-    pxRect(context, w / 2 - 2, 2, 16, 5, "#fbbf24");
-    pxRect(context, w / 2 + 12, 1, 4, 7, "#38bdf8");
-  }
-
-  context.restore();
-};
-
-window.draw16BitMerchantWagon = function(context, x, y) {
-  context.save();
-  context.translate(Math.round(x), Math.round(y));
-
-  pxRect(context, -18, 6, 36, 4, "rgba(0,0,0,0.45)");
-  pxRect(context, -16, -6, 32, 10, "#78350f");
-  pxRect(context, -14, -15, 28, 10, "#6b21a8");
-  pxRect(context, -14, -15, 28, 2, "#fbbf24");
-  pxRect(context, -10, -13, 4, 8, "#9333ea");
-  pxRect(context, 6, -13, 4, 8, "#9333ea");
-
-  // Wooden wagon wheels
-  pxRect(context, -13, 2, 7, 7, "#451a03");
-  pxRect(context, -11, 4, 3, 3, "#d97706");
-  pxRect(context, 6, 2, 7, 7, "#451a03");
-  pxRect(context, 8, 4, 3, 3, "#d97706");
-
-  context.restore();
+pxRect(context, 4, -1 + bob, 4, 1, "#fbbf24");
+} else if (type === "zombie" || type === "boss") {
+pxRect(context, 3, -3 + bob, 5, 2, skin);
+}
+context.restore();
 };

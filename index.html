@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kingdom of the Damned</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=16" />
   <style>
     html, body {
       margin: 0;
@@ -213,6 +213,7 @@
       </div>
 
       <div style="display:flex; gap:6px;">
+        <button id="btn-skip-night" class="btn-skip-night hidden" onclick="if(typeof skipRemainingNight==='function') skipRemainingNight()">⏭ Skip Night</button>
         <button id="btn-pause" style="padding:5px 10px; background:#232734; color:#f3e9d2; border:1px solid #6b5b3e; border-radius:6px; cursor:pointer;">⏸ Pause</button>
         <button id="btn-play-menu" style="padding:5px 10px; background:#232734; color:#f3e9d2; border:1px solid #6b5b3e; border-radius:6px; cursor:pointer;">🏠 Menu</button>
       </div>
@@ -267,8 +268,8 @@
       <h2 style="margin:0 0 10px; color:#f7d788; text-align:center;">📜 How to Rule & Survive</h2>
       <ul style="line-height:1.6; font-size:13px; color:#e2e8f0; padding-left:18px;">
         <li><strong>Daylight:</strong> Assign villagers to Lumberjack, Mine, Butcher, Kitchen, and Blacksmith to gather resources and cook Meals before Raw Meat spoils.</li>
-        <li><strong>Nightfall:</strong> Zombies attack your perimeter walls. Train Soldiers, equip stronger Armor, and build Watchtowers to hold the line.</li>
-        <li><strong>Wall Upgrades:</strong> Upgrading your Wall increases defense and expands your courtyard space so buildings spread out cleanly.</li>
+        <li><strong>Nightfall:</strong> Villagers shelter inside homes while Zombies attack your walls. Train Soldiers, equip stronger Armor, and build Watchtowers to hold the line.</li>
+        <li><strong>Wall Upgrades:</strong> Upgrading your Wall increases defense and expands your courtyard space by +100% per tier.</li>
         <li><strong>Infinite Telescope:</strong> Upgrade your Telescope infinitely to zoom further into the wilderness, discover richer Abandoned Camps, and spot online friends' kingdoms!</li>
       </ul>
       <button id="btn-instr-back" class="menu-btn">← Back to Menu</button>
@@ -386,12 +387,12 @@
     </div>
   </div>
 
-  <script src="data-part1.js?v=15"></script>
-  <script src="data-part2.js?v=15"></script>
-  <script src="render-part1.js?v=15"></script>
-  <script src="render-part2.js?v=15"></script>
-  <script src="main-part1.js?v=15"></script>
-  <script src="main-part2a.js?v=15"></script>
-  <script src="main-part2b.js?v=15"></script>
+  <script src="data-part1.js?v=16"></script>
+  <script src="data-part2.js?v=16"></script>
+  <script src="render-part1.js?v=16"></script>
+  <script src="render-part2.js?v=16"></script>
+  <script src="main-part1.js?v=16"></script>
+  <script src="main-part2a.js?v=16"></script>
+  <script src="main-part2b.js?v=16"></script>
 </body>
 </html>
