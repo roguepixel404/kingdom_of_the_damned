@@ -1,5 +1,5 @@
 // ============================================================================
-// data-part2.js - Save/Load, Offline Earnings, & Live Supabase Leaderboard + Join Broadcasts
+// data-part2.js - Save/Load, Offline Earnings, Strict Unique Names & Live Realm Chat
 // ============================================================================
 
 window.SUPABASE_URL = window.SUPABASE_URL || (typeof SUPABASE_URL !== "undefined" ? SUPABASE_URL : "https://ykqysczfjdgmknmtpajw.supabase.co");
@@ -10,6 +10,7 @@ window.LB_LOCAL_KEY = window.LB_LOCAL_KEY || "kotd_leaderboard_v6";
 window.onlineNeighbors = window.onlineNeighbors || [];
 window.knownOnlinePlayerIds = window.knownOnlinePlayerIds || new Set();
 window.hasInitialNeighborScan = Boolean(window.hasInitialNeighborScan);
+window.lastChatMessageId = window.lastChatMessageId || 0;
 
 function getOrCreatePlayerId() {
   try {
@@ -113,8 +114,9 @@ function computeAndApplyOfflineEarnings(state) {
   return totalGained > 0 ? { elapsedSec: cappedSec, gains } : null;
 }
 
+// Strictly prevents claiming a username already taken by another player_id (even offline)
 async function claimUniqueUsername(rawName) {
-  const clean = String(rawName || "").trim();
+  const clean = String(rawName || "").replace(/\s+/g, " ").trim();
   if (clean.length < 2 || clean.length > 18) {
     return { ok: false, error: "Username must be 2–18 characters." };
   }
@@ -124,23 +126,66 @@ async function claimUniqueUsername(rawName) {
 
   const lb = loadLeaderboardData();
   const myId = lb.playerId || getOrCreatePlayerId();
+  const lowerClean = clean.toLowerCase();
 
   try {
-    const checkRes = await fetch(
-      `${window.SUPABASE_URL}/rest/v1/leaderboard?name=ilike.${encodeURIComponent(clean)}&select=player_id,name`,
-      {
+    // 1. Check both leaderboard and online_kingdoms tables (case-insensitive exact match, no wildcards)
+    const encodedExact = encodeURIComponent(clean.replace(/[%_]/g, "\$&"));
+    const [lbRes, onlineRes] = await Promise.all([
+      fetch(`${window.SUPABASE_URL}/rest/v1/leaderboard?name=ilike.${encodedExact}&select=player_id,name`, {
         headers: {
           apikey: window.SUPABASE_ANON_KEY,
           Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`
         }
-      }
-    );
+      }),
+      fetch(`${window.SUPABASE_URL}/rest/v1/online_kingdoms?name=ilike.${encodedExact}&select=player_id,name`, {
+        headers: {
+          apikey: window.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`
+        }
+      })
+    ]);
 
-    if (checkRes.ok) {
-      const existing = await checkRes.json();
-      if (Array.isArray(existing) && existing.some((row) => row.player_id !== myId)) {
-        return { ok: false, error: "That Ruler name is already claimed!" };
+    if (!lbRes.ok) {
+      return { ok: false, error: "Could not verify name availability. Check your connection." };
+    }
+
+    const existingLb = await lbRes.json();
+    if (Array.isArray(existingLb) && existingLb.some((row) => row.player_id !== myId && String(row.name || "").trim().toLowerCase() === lowerClean)) {
+      return { ok: false, error: "That Ruler name is already claimed by another player!" };
+    }
+
+    if (onlineRes.ok) {
+      const existingOnline = await onlineRes.json();
+      if (Array.isArray(existingOnline) && existingOnline.some((row) => row.player_id !== myId && String(row.name || "").trim().toLowerCase() === lowerClean)) {
+        return { ok: false, error: "That Ruler name is currently in use!" };
       }
+    }
+
+    // 2. Immediately reserve the name in Supabase leaderboard so nobody else can claim it
+    const reservePayload = {
+      player_id: myId,
+      name: clean,
+      days: Math.max(lb.bestDays || 1, game ? game.day || 1 : 1),
+      enemies: Math.max(lb.bestEnemies || 0, game ? game.enemiesDefeated || 0 : 0),
+      bosses: Math.max(lb.bestBosses || 0, game ? game.bossesDefeated || 0 : 0),
+      pop: Math.max(lb.bestPop || 5, game ? game.peakPop || 5 : 5),
+      updated_at: new Date().toISOString()
+    };
+
+    const writeRes = await fetch(`${window.SUPABASE_URL}/rest/v1/leaderboard?on_conflict=player_id`, {
+      method: "POST",
+      headers: {
+        apikey: window.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates"
+      },
+      body: JSON.stringify(reservePayload)
+    });
+
+    if (!writeRes.ok) {
+      return { ok: false, error: "That Ruler name was just claimed by someone else!" };
     }
 
     lb.playerId = myId;
@@ -148,15 +193,10 @@ async function claimUniqueUsername(rawName) {
     lb.nameClaimed = true;
     saveLeaderboardData(lb);
 
-    await syncLeaderboardToCloud();
     await syncOnlineKingdomPresence();
     return { ok: true };
   } catch (e) {
-    lb.playerId = myId;
-    lb.playerName = clean;
-    lb.nameClaimed = true;
-    saveLeaderboardData(lb);
-    return { ok: true };
+    return { ok: false, error: "Network error verifying Ruler name. Try again." };
   }
 }
 
@@ -289,4 +329,67 @@ async function syncOnlineKingdomPresence() {
       }
     }
   } catch (e) {}
+}
+
+// ============================================================================
+// REALM CHAT (Supabase Persistence - Claimed Ruler Names Only)
+// ============================================================================
+
+async function sendRealmChatMessage(rawText) {
+  const lb = loadLeaderboardData();
+  if (!lb.nameClaimed || !lb.playerName) {
+    return { ok: false, error: "Claim a Ruler name in Hall of the Damned to chat!" };
+  }
+
+  const cleanMsg = String(rawText || "").trim().slice(0, 140);
+  if (!cleanMsg) return { ok: false, error: "Empty message." };
+
+  const myId = lb.playerId || getOrCreatePlayerId();
+  const payload = {
+    player_id: myId,
+    sender_name: lb.playerName,
+    message: cleanMsg
+  };
+
+  try {
+    const res = await fetch(`${window.SUPABASE_URL}/rest/v1/realm_chat`, {
+      method: "POST",
+      headers: {
+        apikey: window.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "return=representation"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      return { ok: false, error: "Failed to send message." };
+    }
+    const inserted = await res.json();
+    return { ok: true, row: Array.isArray(inserted) ? inserted[0] : payload };
+  } catch (e) {
+    return { ok: false, error: "Network error sending message." };
+  }
+}
+
+async function fetchRecentRealmChat(afterId = 0) {
+  try {
+    const url = afterId > 0
+      ? `${window.SUPABASE_URL}/rest/v1/realm_chat?id=gt.${afterId}&order=id.asc&limit=30`
+      : `${window.SUPABASE_URL}/rest/v1/realm_chat?order=id.desc&limit=25`;
+
+    const res = await fetch(url, {
+      headers: {
+        apikey: window.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`
+      }
+    });
+    if (!res.ok) return [];
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return [];
+    return afterId > 0 ? rows : rows.reverse();
+  } catch (e) {
+    return [];
+  }
 }
