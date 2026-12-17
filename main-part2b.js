@@ -1,5 +1,5 @@
 // ============================================================================
-// main-part2b.js - Core Game Loop, Persistence, Leaderboard, & Screen Routing
+// main-part2b.js - Core Game Loop, Merchant Timer, Persistence, & Screen Routing
 // ============================================================================
 
 let lastFrameTime = performance.now();
@@ -62,6 +62,32 @@ function gameLoop(now) {
 function updateSimulation(dt) {
   game.time = (game.time || 0) + dt;
   game.happiness = typeof calculateHappiness === "function" ? calculateHappiness() : 80;
+
+  // Wandering Merchant spawns during daylight (60s initial, then every 150s) and stays for 75s
+  if (!game.isNight) {
+    if (game.merchantActive) {
+      game.merchantTimer = (game.merchantTimer || 75) - dt;
+      if (game.merchantTimer <= 0) {
+        game.merchantActive = false;
+        game.merchantTimer = 150;
+        if (typeof addLog === "function") addLog("The Wandering Merchant packed up his wagon and departed.", "warn");
+      }
+    } else {
+      game.merchantTimer = (game.merchantTimer !== undefined ? game.merchantTimer : 60) - dt;
+      if (game.merchantTimer <= 0) {
+        game.merchantActive = true;
+        game.merchantTimer = 75;
+        if (typeof MERCHANT_TRADES !== "undefined") {
+          const shuffled = [...MERCHANT_TRADES].sort(() => Math.random() - 0.5);
+          game.merchantOfferedIds = shuffled.slice(0, 4).map((t) => t.id);
+        }
+        if (typeof addLog === "function") addLog("🛒 A Wandering Merchant arrived by the campfire! Click his wagon to trade.", "good");
+      }
+    }
+  } else if (game.merchantActive) {
+    game.merchantActive = false;
+    game.merchantTimer = 120;
+  }
 
   if ((game.reactorFuelTimer || 0) > 0) {
     game.reactorFuelTimer = Math.max(0, game.reactorFuelTimer - dt);
