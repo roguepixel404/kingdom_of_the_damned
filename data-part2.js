@@ -2,15 +2,14 @@
 // data-part2.js - Save/Load, Offline Earnings, & Live Supabase Leaderboard + Join Broadcasts
 // ============================================================================
 
-window.SUPABASE_URL = window.SUPABASE_URL || "https://supabase.co";
-window.SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJkcndjdHFucWhwZndvYnpleHl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3MDQyMTYsImV4cCI6MjA5MTI4MDIxNn0.xD19K48T2f3W1_G88m-xY5vW8P8P8u9i9k8V3p-9sY0";
+window.SUPABASE_URL = window.SUPABASE_URL || (typeof SUPABASE_URL !== "undefined" ? SUPABASE_URL : "https://ykqysczfjdgmknmtpajw.supabase.co");
+window.SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || (typeof SUPABASE_ANON_KEY !== "undefined" ? SUPABASE_ANON_KEY : "sb_publishable_hhWfM0PSWiahVeAG8EtWmg_l3UGgiyP");
+window.SAVE_KEY = window.SAVE_KEY || (typeof SAVE_KEY !== "undefined" ? SAVE_KEY : "kotd_kingdom_save_v6");
+window.LB_LOCAL_KEY = window.LB_LOCAL_KEY || "kotd_leaderboard_v6";
 
-const SAVE_KEY = "kotd_kingdom_save_v6";
-const LB_LOCAL_KEY = "kotd_leaderboard_v6";
-
-let onlineNeighbors = [];
-let knownOnlinePlayerIds = new Set();
-let hasInitialNeighborScan = false;
+window.onlineNeighbors = window.onlineNeighbors || [];
+window.knownOnlinePlayerIds = window.knownOnlinePlayerIds || new Set();
+window.hasInitialNeighborScan = Boolean(window.hasInitialNeighborScan);
 
 function getOrCreatePlayerId() {
   try {
@@ -36,7 +35,7 @@ function loadLeaderboardData() {
     bestPop: 5
   };
   try {
-    const raw = localStorage.getItem(LB_LOCAL_KEY);
+    const raw = localStorage.getItem(window.LB_LOCAL_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     return { ...fallback, ...parsed, playerId: parsed.playerId || fallback.playerId };
@@ -47,7 +46,7 @@ function loadLeaderboardData() {
 
 function saveLeaderboardData(data) {
   try {
-    localStorage.setItem(LB_LOCAL_KEY, JSON.stringify(data));
+    localStorage.setItem(window.LB_LOCAL_KEY, JSON.stringify(data));
   } catch (e) {}
 }
 
@@ -58,13 +57,13 @@ function persistSaveGame() {
       ...game,
       savedAt: Date.now()
     };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
+    localStorage.setItem(window.SAVE_KEY, JSON.stringify(snapshot));
   } catch (e) {}
 }
 
 function loadSaveGame() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(window.SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const base = typeof defaultGameState === "function" ? defaultGameState() : {};
@@ -277,16 +276,16 @@ async function syncOnlineKingdomPresence() {
 
         others.forEach((p) => {
           currentIds.add(p.player_id);
-          if (hasInitialNeighborScan && !knownOnlinePlayerIds.has(p.player_id)) {
+          if (window.hasInitialNeighborScan && !window.knownOnlinePlayerIds.has(p.player_id)) {
             if (typeof addLog === "function") {
               addLog(`🌍 ${p.name || "A fellow Ruler"} joined the realm! (Day ${p.day || 1})`, "good");
             }
           }
         });
 
-        knownOnlinePlayerIds = currentIds;
-        hasInitialNeighborScan = true;
-        onlineNeighbors = others;
+        window.knownOnlinePlayerIds = currentIds;
+        window.hasInitialNeighborScan = true;
+        window.onlineNeighbors = others;
       }
     }
   } catch (e) {}
