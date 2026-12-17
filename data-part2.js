@@ -2,8 +2,8 @@
 // data-part2.js - Save/Load, Offline Earnings, & Live Supabase Leaderboard + Join Broadcasts
 // ============================================================================
 
-const SUPABASE_URL = "https://supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJkcndjdHFucWhwZndvYnpleHl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3MDQyMTYsImV4cCI6MjA5MTI4MDIxNn0.xD19K48T2f3W1_G88m-xY5vW8P8P8u9i9k8V3p-9sY0";
+window.SUPABASE_URL = window.SUPABASE_URL || "https://supabase.co";
+window.SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJkcndjdHFucWhwZndvYnpleHl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3MDQyMTYsImV4cCI6MjA5MTI4MDIxNn0.xD19K48T2f3W1_G88m-xY5vW8P8P8u9i9k8V3p-9sY0";
 
 const SAVE_KEY = "kotd_kingdom_save_v6";
 const LB_LOCAL_KEY = "kotd_leaderboard_v6";
@@ -113,6 +113,7 @@ function computeAndApplyOfflineEarnings(state) {
   state.savedAt = Date.now();
   return totalGained > 0 ? { elapsedSec: cappedSec, gains } : null;
 }
+
 async function claimUniqueUsername(rawName) {
   const clean = String(rawName || "").trim();
   if (clean.length < 2 || clean.length > 18) {
@@ -127,11 +128,11 @@ async function claimUniqueUsername(rawName) {
 
   try {
     const checkRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/leaderboard?name=ilike.${encodeURIComponent(clean)}&select=player_id,name`,
+      `${window.SUPABASE_URL}/rest/v1/leaderboard?name=ilike.${encodeURIComponent(clean)}&select=player_id,name`,
       {
         headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+          apikey: window.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`
         }
       }
     );
@@ -190,11 +191,11 @@ async function syncLeaderboardToCloud() {
   };
 
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/leaderboard?on_conflict=player_id`, {
+    await fetch(`${window.SUPABASE_URL}/rest/v1/leaderboard?on_conflict=player_id`, {
       method: "POST",
       headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        apikey: window.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`,
         "Content-Type": "application/json",
         Prefer: "resolution=merge-duplicates"
       },
@@ -208,11 +209,11 @@ async function fetchGlobalLeaderboard(orderByCol = "days") {
   const col = allowedCols.includes(orderByCol) ? orderByCol : "days";
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/leaderboard?select=*&order=${col}.desc&limit=50`,
+      `${window.SUPABASE_URL}/rest/v1/leaderboard?select=*&order=${col}.desc&limit=50`,
       {
         headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+          apikey: window.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`
         }
       }
     );
@@ -223,6 +224,7 @@ async function fetchGlobalLeaderboard(orderByCol = "days") {
     return [];
   }
 }
+
 async function syncOnlineKingdomPresence() {
   if (!game || !game.started || game.gameOver) return;
   const lb = loadLeaderboardData();
@@ -245,11 +247,11 @@ async function syncOnlineKingdomPresence() {
   };
 
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/online_kingdoms?on_conflict=player_id`, {
+    await fetch(`${window.SUPABASE_URL}/rest/v1/online_kingdoms?on_conflict=player_id`, {
       method: "POST",
       headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        apikey: window.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`,
         "Content-Type": "application/json",
         Prefer: "resolution=merge-duplicates"
       },
@@ -258,11 +260,11 @@ async function syncOnlineKingdomPresence() {
 
     const cutoff = new Date(Date.now() - 45000).toISOString();
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/online_kingdoms?updated_at=gte.${encodeURIComponent(cutoff)}&select=*`,
+      `${window.SUPABASE_URL}/rest/v1/online_kingdoms?updated_at=gte.${encodeURIComponent(cutoff)}&select=*`,
       {
         headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+          apikey: window.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`
         }
       }
     );
