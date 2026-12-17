@@ -29,6 +29,14 @@ const ARMOR_TIERS = [
   { name: "Isotope Exosuit", dmg: 130, hp: 800, cost: { uranium: 25, plutonium: 12 } }
 ];
 
+const TELESCOPE_TIERS = [
+  { level: 1, name: "Brass Spyglass", range: 1100, zoomMin: 0.55 },
+  { level: 2, name: "Watchtower Lens", range: 1800, zoomMin: 0.42 },
+  { level: 3, name: "Surveyor Refractor", range: 2600, zoomMin: 0.34 },
+  { level: 4, name: "Astronomer Scope", range: 3600, zoomMin: 0.28 },
+  { level: 5, name: "Deep-Realm Observatory", range: 5000, zoomMin: 0.22 }
+];
+
 const MERCHANT_TRADES = [
   { id: "m_wood_bundle", label: "Timber Caravan (+120 Wood)", give: { iron: 12 }, get: { wood: 120 } },
   { id: "m_stone_bundle", label: "Quarry Shipment (+120 Stone)", give: { iron: 12 }, get: { stone: 120 } },
@@ -144,6 +152,34 @@ function getIdleWorkers() {
 function getSoldierStats() {
   const idx = game ? game.armorIndex || 0 : 0;
   return ARMOR_TIERS[idx] || ARMOR_TIERS[0];
+}
+
+function getTelescopeTierInfo(level) {
+  const lv = Math.max(1, Number(level) || (game ? game.telescopeLevel || 1 : 1));
+  const preset = TELESCOPE_TIERS[lv - 1];
+  const name = preset ? preset.name : `Aetherial Array Lv.${lv}`;
+  const range = preset ? preset.range : 5000 + (lv - 5) * 1600;
+  const zoomMin = preset ? preset.zoomMin : Math.max(0.08, 0.22 * Math.pow(0.88, lv - 5));
+  const nextCost = {
+    wood: Math.round(70 * Math.pow(1.5, lv - 1)),
+    stone: Math.round(55 * Math.pow(1.5, lv - 1)),
+    iron: lv >= 2 ? Math.round(20 * Math.pow(1.45, lv - 2)) : 0,
+    copper: lv >= 3 ? Math.round(15 * Math.pow(1.45, lv - 3)) : 0,
+    diamond: lv >= 4 ? Math.round(8 * Math.pow(1.4, lv - 4)) : 0
+  };
+  return {
+    level: lv,
+    name,
+    range,
+    zoomMin,
+    cost: nextCost,
+    nextCost,
+    desc: `Reveals camps & online kingdoms up to ${range}m away`
+  };
+}
+
+function getTelescopeCost() {
+  return getTelescopeTierInfo().cost;
 }
 
 function calculateHappiness() {
