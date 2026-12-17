@@ -130,7 +130,7 @@ function computeAndApplyOfflineEarnings(state) {
   return totalGained > 0 ? { elapsedSec: cappedSec, gains } : null;
 }
 
-// Helper: safe upsert without relying on on_conflict unique index (avoids HTTP 400)
+// Helper: safe upsert without relying on on_conflict unique index; uses numeric Date.now() for bigint updated_at
 async function upsertTableByPlayerId(tableName, playerId, payload) {
   const headers = {
     apikey: window.SUPABASE_ANON_KEY,
@@ -222,7 +222,7 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
       return { ok: true, mode: "login" };
     }
 
-    // New Ruler account registration
+    // New Ruler account registration (updated_at is bigint epoch ms)
     const myId = lb.playerId || getOrCreatePlayerId();
     const newPayload = {
       player_id: myId,
@@ -232,12 +232,11 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
       enemies: Math.max(lb.bestEnemies || 0, game ? game.enemiesDefeated || 0 : 0),
       bosses: Math.max(lb.bestBosses || 0, game ? game.bossesDefeated || 0 : 0),
       pop: Math.max(lb.bestPop || 5, game ? game.peakPop || 5 : 5),
-      updated_at: new Date().toISOString()
+      updated_at: Date.now()
     };
 
     let writeRes = await upsertTableByPlayerId("leaderboard", myId, newPayload);
 
-    // Fallback if password column wasn't added in Supabase yet
     if (!writeRes.ok) {
       const errTxt = await writeRes.text().catch(() => "");
       if (errTxt.includes("password")) {
@@ -292,7 +291,7 @@ async function syncLeaderboardToCloud() {
     enemies: Math.max(lb.bestEnemies || 0, game ? game.enemiesDefeated || 0 : 0),
     bosses: Math.max(lb.bestBosses || 0, game ? game.bossesDefeated || 0 : 0),
     pop: Math.max(lb.bestPop || 5, game ? game.peakPop || 5 : 5),
-    updated_at: new Date().toISOString()
+    updated_at: Date.now()
   };
 
   try {
@@ -327,7 +326,7 @@ async function syncOnlineKingdomPresence() {
   if (!lb.playerName || !lb.nameClaimed) return;
 
   const myId = lb.playerId || getOrCreatePlayerId();
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
 
   const payload = {
     player_id: myId,
@@ -339,15 +338,21 @@ async function syncOnlineKingdomPresence() {
     pop: getTotalPop(),
     soldiers: game.soldiers || 0,
     is_night: Boolean(game.isNight),
-    updated_at: nowIso
+    updated_at: nowMs
   };
 
   try {
-    await upsertTableByPlayerId("online_kingdoms", myId, payload);
+    let upRes = await upsertTableByPlayerId("online_kingdoms", myId, payload);
+    if (!upRes.ok) {
+      await upsertTableByPlayerId("online_kingdoms", myId, {
+        ...payload,
+        updated_at: new Date(nowMs).toISOString()
+      });
+    }
 
-    const cutoff = new Date(Date.now() - 45000).toISOString();
-    const res = await fetch(
-      `${window.SUPABASE_URL}/rest/v1/online_kingdoms?updated_at=gte.${encodeURIComponent(cutoff)}&select=*`,
+    const cutoffMs = nowMs - 45000;
+    let res = await fetch(
+      `${window.SUPABASE_URL}/rest/v1/online_kingdoms?updated_at=gte.${cutoffMs}&select=*`,
       {
         headers: {
           apikey: window.SUPABASE_ANON_KEY,
@@ -355,6 +360,18 @@ async function syncOnlineKingdomPresence() {
         }
       }
     );
+
+    if (!res.ok) {
+      res = await fetch(
+        `${window.SUPABASE_URL}/rest/v1/online_kingdoms?updated_at=gte.${encodeURIComponent(new Date(cutoffMs).toISOString())}&select=*`,
+        {
+          headers: {
+            apikey: window.SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`
+          }
+        }
+      );
+    }
 
     if (res.ok) {
       const rows = await res.json();
