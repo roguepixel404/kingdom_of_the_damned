@@ -130,6 +130,38 @@ function computeAndApplyOfflineEarnings(state) {
   return totalGained > 0 ? { elapsedSec: cappedSec, gains } : null;
 }
 
+// Helper: safe upsert without relying on on_conflict unique index (avoids HTTP 400)
+async function upsertTableByPlayerId(tableName, playerId, payload) {
+  const headers = {
+    apikey: window.SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`,
+    "Content-Type": "application/json",
+    Prefer: "return=representation"
+  };
+
+  const patchRes = await fetch(
+    `${window.SUPABASE_URL}/rest/v1/${tableName}?player_id=eq.${encodeURIComponent(playerId)}`,
+    {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(payload)
+    }
+  );
+
+  if (patchRes.ok) {
+    const updated = await patchRes.json();
+    if (Array.isArray(updated) && updated.length > 0) {
+      return patchRes;
+    }
+  }
+
+  return fetch(`${window.SUPABASE_URL}/rest/v1/${tableName}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload)
+  });
+}
+
 // Unified Login / Sign-Up with Ruler Name + Password (no password restrictions)
 async function loginOrRegisterRuler(rawName, rawPassword) {
   const clean = String(rawName || "").replace(/\s+/g, " ").trim();
@@ -172,7 +204,6 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
         return { ok: false, error: "Wrong password for this Ruler name!" };
       }
 
-      // Log into existing Ruler account and restore cloud records
       const accountId = existing.player_id || getOrCreatePlayerId();
       try {
         localStorage.setItem("kotd_player_uuid", accountId);
@@ -204,19 +235,19 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
       updated_at: new Date().toISOString()
     };
 
-    const writeRes = await fetch(`${window.SUPABASE_URL}/rest/v1/leaderboard?on_conflict=player_id`, {
-      method: "POST",
-      headers: {
-        apikey: window.SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`,
-        "Content-Type": "application/json",
-        Prefer: "resolution=merge-duplicates"
-      },
-      body: JSON.stringify(newPayload)
-    });
+    let writeRes = await upsertTableByPlayerId("leaderboard", myId, newPayload);
+
+    // Fallback if password column wasn't added in Supabase yet
+    if (!writeRes.ok) {
+      const errTxt = await writeRes.text().catch(() => "");
+      if (errTxt.includes("password")) {
+        const { password, ...fallbackPayload } = newPayload;
+        writeRes = await upsertTableByPlayerId("leaderboard", myId, fallbackPayload);
+      }
+    }
 
     if (!writeRes.ok) {
-      return { ok: false, error: "Could not register Ruler account. Try another name." };
+      return { ok: false, error: "Could not register Ruler account. Check Supabase table/RLS." };
     }
 
     lb.playerId = myId;
@@ -265,16 +296,7 @@ async function syncLeaderboardToCloud() {
   };
 
   try {
-    await fetch(`${window.SUPABASE_URL}/rest/v1/leaderboard?on_conflict=player_id`, {
-      method: "POST",
-      headers: {
-        apikey: window.SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`,
-        "Content-Type": "application/json",
-        Prefer: "resolution=merge-duplicates"
-      },
-      body: JSON.stringify(payload)
-    });
+    await upsertTableByPlayerId("leaderboard", myId, payload);
   } catch (e) {}
 }
 
@@ -321,16 +343,7 @@ async function syncOnlineKingdomPresence() {
   };
 
   try {
-    await fetch(`${window.SUPABASE_URL}/rest/v1/online_kingdoms?on_conflict=player_id`, {
-      method: "POST",
-      headers: {
-        apikey: window.SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`,
-        "Content-Type": "application/json",
-        Prefer: "resolution=merge-duplicates"
-      },
-      body: JSON.stringify(payload)
-    });
+    await upsertTableByPlayerId("online_kingdoms", myId, payload);
 
     const cutoff = new Date(Date.now() - 45000).toISOString();
     const res = await fetch(
