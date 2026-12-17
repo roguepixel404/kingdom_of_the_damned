@@ -11,6 +11,7 @@ let chatPollTimer = 0;
 let realmChatOpen = false;
 let realmChatHideTimer = 0;
 let isSendingChat = false;
+let chatSessionStartMs = Date.now();
 const renderedChatIds = new Set();
 
 function gameLoop(now) {
@@ -160,7 +161,6 @@ function updateEconomyAndSpoilage(dt) {
       if (mL >= 6 && Math.random() < 0.10 * dt) res.plutonium += w.mine * 0.12;
     }
 
-    // Balanced Butcher & Kitchen buff: ~1.8x output + 1.5x meal yield per raw meat & coal, capped softly at 220 meals
     const butcherRate = (w.butcher || 0) * 0.40 * (1 + ((lv.butcher || 1) - 1) * 0.28) * eff * dt;
     if (res.rawMeat < 180) {
       res.rawMeat += butcherRate;
@@ -194,7 +194,6 @@ function updateEconomyAndSpoilage(dt) {
     }
   }
 
-  // Gentler spoilage so cooked meals last through the night without stockpiling infinitely
   if (res.rawMeat > 0) {
     res.rawMeat = Math.max(0, res.rawMeat - res.rawMeat * 0.0055 * dt);
   }
@@ -456,6 +455,7 @@ function launchNewKingdom() {
   isPaused = false;
   game.gameOver = false;
 
+  resetRealmChatSession();
   showScreen("screen-play");
   initRealmChatUI();
   if (typeof resizeCanvas === "function") resizeCanvas();
@@ -480,6 +480,7 @@ function continueSavedKingdom() {
   isPaused = false;
   game.gameOver = false;
 
+  resetRealmChatSession();
   showScreen("screen-play");
   initRealmChatUI();
   if (typeof resizeCanvas === "function") resizeCanvas();
@@ -574,7 +575,7 @@ function openLeaderboardWithGate() {
 }
 
 // ============================================================================
-// REALM CHAT UI & "/" HOTKEY (Deduplicated IDs so messages never render twice)
+// REALM CHAT UI & "/" HOTKEY (Session-Wiped on Leave/Rejoin)
 // ============================================================================
 
 function escapeHtml(str) {
@@ -583,6 +584,15 @@ function escapeHtml(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function resetRealmChatSession() {
+  chatSessionStartMs = Date.now();
+  renderedChatIds.clear();
+  window.lastChatMessageId = 0;
+  closeRealmChat();
+  const list = document.getElementById("realm-chat-messages");
+  if (list) list.innerHTML = "";
 }
 
 function initRealmChatUI() {
@@ -693,7 +703,7 @@ function initRealmChatUI() {
         if (!res.ok) {
           appendChatSystemNotice(res.error || "Could not send message.");
         } else if (res.row) {
-          appendRealmChatRow(res.row);
+          appendRealmChatRow(res.row, true);
         }
       }
     } finally {
@@ -715,8 +725,6 @@ function initRealmChatUI() {
       }
     });
   }
-
-  pollRealmChatMessages(true);
 }
 
 function openRealmChat() {
@@ -759,17 +767,26 @@ function appendChatSystemNotice(msg) {
   list.scrollTop = list.scrollHeight;
 }
 
-function appendRealmChatRow(row) {
+function appendRealmChatRow(row, bypassSessionFilter = false) {
   const list = document.getElementById("realm-chat-messages");
   if (!list || !row) return;
 
   if (row.id !== undefined && row.id !== null) {
     const numId = Number(row.id);
-    if (renderedChatIds.has(numId)) return;
-    renderedChatIds.add(numId);
     if (numId > (window.lastChatMessageId || 0)) {
       window.lastChatMessageId = numId;
     }
+    if (renderedChatIds.has(numId)) return;
+
+    // Auto-wipe behavior: ignore messages sent before you joined/rejoined the realm
+    if (!bypassSessionFilter && row.created_at) {
+      const msgTime = new Date(row.created_at).getTime();
+      if (!Number.isNaN(msgTime) && msgTime < chatSessionStartMs - 1500) {
+        renderedChatIds.add(numId);
+        return;
+      }
+    }
+    renderedChatIds.add(numId);
   }
 
   const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : {};
@@ -796,7 +813,7 @@ async function pollRealmChatMessages(initial = false) {
   if (typeof fetchRecentRealmChat !== "function") return;
   const rows = await fetchRecentRealmChat(initial ? 0 : window.lastChatMessageId || 0);
   if (!Array.isArray(rows) || rows.length === 0) return;
-  rows.forEach((r) => appendRealmChatRow(r));
+  rows.forEach((r) => appendRealmChatRow(r, false));
 }
 
 // ============================================================================
@@ -863,6 +880,8 @@ function bindAllUIEvents() {
     if (btn) {
       btn.addEventListener("click", () => {
         if (typeof persistSaveGame === "function" && game && !game.gameOver) persistSaveGame();
+        if (game) game.started = false;
+        resetRealmChatSession();
         refreshMainMenuButtons();
         showScreen("screen-menu");
         if (typeof startMenuMusic === "function") startMenuMusic();
