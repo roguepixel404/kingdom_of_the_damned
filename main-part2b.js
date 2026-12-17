@@ -214,7 +214,7 @@ function updatePopulationAndCamps(dt) {
     }
   }
 
-  game.abandonedCamps = (game.abandonedCamps || new Array()).filter((c) => !c.cleared);
+  game.abandonedCamps = (game.abandonedCamps || []).filter((c) => !c.cleared);
   game.campSpawnTimer = (game.campSpawnTimer || 0) - dt;
   if (game.campSpawnTimer <= 0 && game.abandonedCamps.length < 4) {
     game.campSpawnTimer = 50;
@@ -252,7 +252,7 @@ function startNightWave() {
   const baseHp = 12 + Math.pow(game.day, 1.35) * 6;
   const baseDmg = 1.2 + Math.pow(game.day, 1.2) * 0.6;
 
-  game.enemies = new Array();
+  game.enemies = [];
   for (let i = 0; i < count; i++) {
     const isBoss = game.day % 5 === 0 && i === 0;
     const hp = Math.round(isBoss ? baseHp * 3.5 : baseHp);
@@ -469,7 +469,7 @@ function openLeaderboardWithGate() {
 
 function bindAllUIEvents() {
   const goMenuFromTitle = () => {
-    const titleEl = document.getElementById("screen-title");
+    const titleEl = document.getElementById("screen-title") || document.getElementById("screen-start");
     if (titleEl && (titleEl.classList.contains("active") || !titleEl.classList.contains("hidden"))) {
       refreshMainMenuButtons();
       showScreen("screen-menu");
@@ -477,7 +477,7 @@ function bindAllUIEvents() {
     }
   };
 
-  const titleScreen = document.getElementById("screen-title");
+  const titleScreen = document.getElementById("screen-title") || document.getElementById("screen-start");
   const titlePrompt = document.getElementById("title-start-prompt");
   if (titleScreen) {
     titleScreen.style.cursor = "pointer";
@@ -532,9 +532,9 @@ function bindAllUIEvents() {
     });
   }
 
-  document.querySelectorAll(".lb-tab").forEach((tab) => {
+  document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
-      document.querySelectorAll(".lb-tab").forEach((t) => t.classList.remove("active"));
+      document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach((t) => t.classList.remove("active"));
       tab.classList.add("active");
       renderLeaderboardScreen(tab.dataset.cat || "days");
     });
@@ -581,9 +581,9 @@ function bindAllUIEvents() {
   const closeIds = ["btn-close-raid-report", "btn-close-offline", "btn-close-neighbor", "btn-close-camp", "btn-close-merchant"];
   closeIds.forEach((id) => {
     const btn = document.getElementById(id);
-    if (btn) {
-      btn.addEventListener("click", () => {
-        const modal = btn.closest(".modal-overlay, .modal");
+if (btn) {
+btn.addEventListener("click", () => {
+const modal = btn.closest(".modal-overlay, .modal");
 if (modal) modal.classList.add("hidden");
 });
 }
