@@ -58,7 +58,7 @@ function drawBuildingBox(key, label, x, y, w, h, color, borderColor, levelText =
   ctx.fillStyle = "#f8fafc";
   ctx.font = "bold 10px Inter, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(`${label} ${levelText}`, x + w / 2, y + h - 6);
+  ctx.fillText(label + " " + levelText, x + w / 2, y + h - 6);
 }
 
 function drawNeighborKingdoms() {
@@ -133,11 +133,11 @@ function drawNeighborKingdoms() {
     ctx.fillStyle = "#4ade80";
     ctx.font = "bold 10px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`🟢 ONLINE • ${n.name || "Ally"}`, pos.x, top - 30);
+    ctx.fillText("ONLINE • " + (n.name || "Ally"), pos.x, top - 30);
 
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "10px Inter, sans-serif";
-    ctx.fillText(`Day ${n.day || 1} • Pop ${n.pop || 0} • ${wallNames[wIdx]} Wall`, pos.x, top - 16);
+    ctx.fillText("Day " + (n.day || 1) + " • Pop " + (n.pop || 0) + " • " + wallNames[wIdx] + " Wall", pos.x, top - 16);
   });
 }
 
@@ -184,9 +184,9 @@ function drawAbandonedCamps(wb) {
     ctx.fillStyle = "#fef3c7";
     ctx.font = "bold 10px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`⛺ ${camp.name}`, pos.x, y - 8);
+    ctx.fillText("⛺ " + camp.name, pos.x, y - 8);
     ctx.fillStyle = "#fca5a5";
-    ctx.fillText(`Lv.${camp.tier} • ${Math.max(0, Math.ceil(camp.zombieHp))}/${camp.maxZombieHp} HP`, pos.x, y + h + 13);
+    ctx.fillText("Lv." + camp.tier + " • " + Math.max(0, Math.ceil(camp.zombieHp)) + "/" + camp.maxZombieHp + " HP", pos.x, y + h + 13);
 
     if (camp.maxZombieHp > 0) {
       const pct = Math.max(0, Math.min(1, camp.zombieHp / camp.maxZombieHp));
@@ -206,7 +206,6 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
 
   if (game.isNight && Array.isArray(game.enemies) && game.enemies.length > 0) {
     game.enemies.forEach((z, idx) => {
-      // Spawn outside the rectangular wall if no coordinates yet
       if (typeof z.x !== "number" || typeof z.y !== "number") {
         const ang = (idx / Math.max(1, game.enemies.length)) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
         const spawnR = Math.hypot(wb.w, wb.h) * 0.65 + 160 + (idx % 5) * 28;
@@ -216,7 +215,6 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
         z.swing = Math.random() * 6;
       }
 
-      // Nearest point on the outer edge of the rectangular wall
       const targetX = Math.max(wb.left - pad, Math.min(wb.right + pad, z.x));
       const targetY = Math.max(wb.top - pad, Math.min(wb.bottom + pad, z.y));
       const dx = targetX - z.x;
@@ -242,7 +240,6 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
         drawUnitSprite(ctx, z.isBoss ? "boss" : "zombie", animFrame, drawX, drawY, z.isBoss ? 1.9 : 1.35, dirToWallX >= 0 ? 1 : -1);
       }
 
-      // HP bar above zombie
       if (z.maxHp > 0) {
         const pct = Math.max(0, Math.min(1, (z.hp || 0) / z.maxHp));
         const barW = z.isBoss ? 30 : 18;
@@ -256,7 +253,6 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
     activeTowerArrows.length = 0;
   }
 
-  // Watchtower shooting logic + flying arrow visuals
   const towers = getKingdomTowerCoords(wb);
   while (towerShotCooldowns.length < towers.length) towerShotCooldowns.push(Math.random() * 0.6);
 
@@ -301,7 +297,6 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
     });
   }
 
-  // Update & render flying arrows
   for (let i = activeTowerArrows.length - 1; i >= 0; i--) {
     const a = activeTowerArrows[i];
     if (a.target && a.target.hp > 0 && typeof a.target.x === "number") {
@@ -320,7 +315,6 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
     ctx.translate(curX, curY);
     ctx.rotate(ang);
 
-    // Golden trail
     ctx.strokeStyle = "rgba(253, 224, 71, 0.5)";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -328,7 +322,6 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
     ctx.lineTo(-4, 0);
     ctx.stroke();
 
-    // Arrow shaft
     ctx.strokeStyle = "#fde68a";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -336,7 +329,6 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
     ctx.lineTo(7, 0);
     ctx.stroke();
 
-    // Steel tip & red fletching
     ctx.fillStyle = "#f8fafc";
     ctx.fillRect(6, -1.5, 4, 3);
     ctx.fillStyle = "#ef4444";
@@ -455,22 +447,22 @@ function renderGameCanvas(dt = 0.016) {
   const bw = 96;
   const bh = 52;
 
-  drawBuildingBox("lumberjack", "🪓 Lumber", wb.left + pad, wb.top + pad, bw, bh, "#713f12", "#f59e0b", `Lv.${game.levels.lumberjack} (${game.workers.lumberjack})`);
-  drawBuildingBox("mine", "⛏️ Mine", wb.right - bw - pad, wb.top + pad, bw, bh, "#334155", "#94a3b8", `Lv.${game.levels.mine} (${game.workers.mine})`);
-  drawBuildingBox("butcher", "🥩 Butcher", wb.left + pad, wb.bottom - bh - pad, bw, bh, "#7f1d1d", "#f87171", `Lv.${game.levels.butcher} (${game.workers.butcher})`);
-  drawBuildingBox("kitchen", "🍲 Kitchen", wb.right - bw - pad, wb.bottom - bh - pad, bw, bh, "#78350f", "#fbbf24", `Lv.${game.levels.kitchen} (${game.workers.kitchen})`);
+  drawBuildingBox("lumberjack", "🪓 Lumber", wb.left + pad, wb.top + pad, bw, bh, "#713f12", "#f59e0b", "Lv." + game.levels.lumberjack + " (" + game.workers.lumberjack + ")");
+  drawBuildingBox("mine", "⛏️ Mine", wb.right - bw - pad, wb.top + pad, bw, bh, "#334155", "#94a3b8", "Lv." + game.levels.mine + " (" + game.workers.mine + ")");
+  drawBuildingBox("butcher", "🥩 Butcher", wb.left + pad, wb.bottom - bh - pad, bw, bh, "#7f1d1d", "#f87171", "Lv." + game.levels.butcher + " (" + game.workers.butcher + ")");
+  drawBuildingBox("kitchen", "🍲 Kitchen", wb.right - bw - pad, wb.bottom - bh - pad, bw, bh, "#78350f", "#fbbf24", "Lv." + game.levels.kitchen + " (" + game.workers.kitchen + ")");
 
   if (game.campBuilt) {
-    drawBuildingBox("camp", "⚔️ Barracks", wb.left + pad, wb.cy - bh / 2, bw, bh, "#1e3a8a", "#60a5fa", `Lv.${game.levels.camp} (${game.workers.camp})`);
+    drawBuildingBox("camp", "⚔️ Barracks", wb.left + pad, wb.cy - bh / 2, bw, bh, "#1e3a8a", "#60a5fa", "Lv." + game.levels.camp + " (" + game.workers.camp + ")");
   }
   if (game.smithBuilt) {
-    drawBuildingBox("smith", "⚒️ Smithy", wb.right - bw - pad, wb.cy - bh / 2, bw, bh, "#4c1d95", "#c084fc", `Lv.${game.levels.smith} (${game.workers.smith})`);
+    drawBuildingBox("smith", "⚒️ Smithy", wb.right - bw - pad, wb.cy - bh / 2, bw, bh, "#4c1d95", "#c084fc", "Lv." + game.levels.smith + " (" + game.workers.smith + ")");
   }
 
   let northX = wb.cx - 150;
   const northY = wb.top + pad;
   if (game.hospitalBuilt) {
-    drawBuildingBox("hospital", "🏥 Hospital", northX, northY, 88, 40, "#065f46", "#34d399", `Lv.${game.hospitalLevel}`);
+    drawBuildingBox("hospital", "🏥 Hospital", northX, northY, 88, 40, "#065f46", "#34d399", "Lv." + game.hospitalLevel);
     northX += 98;
   }
   if (game.reactorBuilt) {
@@ -478,10 +470,11 @@ function renderGameCanvas(dt = 0.016) {
     northX += 98;
   }
   if ((game.telescopeLevel || 0) > 0) {
-drawBuildingBox("telescope", "🔭 Scope", northX, northY, 94, 40, "#312e81", "#818cf8", Lv.${game.telescopeLevel});
-}
-const totalHomes = Math.min(80, game.homes || 0);
-const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
+    drawBuildingBox("telescope", "🔭 Scope", northX, northY, 94, 40, "#312e81", "#818cf8", "Lv." + game.telescopeLevel);
+  }
+
+  const totalHomes = Math.min(80, game.homes || 0);
+  const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
 for (let i = 0; i < totalHomes; i++) {
 const row = Math.floor(i / cols);
 const col = i % cols;
@@ -526,7 +519,7 @@ drawUnitSprite(ctx, c.role || "idle", animFrame, c.x, c.y, 1.35, c.dir || 1);
 });
 }
 if (Array.isArray(visualSoldiers)) {
-const sKey = soldier_${Math.min(4, game.armorIndex || 0)};
+const sKey = "soldier_" + Math.min(4, game.armorIndex || 0);
 visualSoldiers.forEach((s) => {
 if (typeof drawUnitSprite === "function") {
 drawUnitSprite(ctx, sKey, animFrame, s.x, s.y, 1.4, s.dir || 1);
