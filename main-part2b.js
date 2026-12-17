@@ -1,5 +1,5 @@
 // ============================================================================
-// main-part2b.js - Core Game Loop, Day 5/10/15/20 Merchant, Realm Chat (/) & Routing
+// main-part2b.js - Core Game Loop, Login/Account Gate, Realm Chat (/) & Routing
 // ============================================================================
 
 let lastFrameTime = performance.now();
@@ -357,7 +357,124 @@ function triggerKingdomFallen() {
 }
 
 // ============================================================================
-// REALM CHAT UI & KEYBOARD CONTROLS (PRESS "/" TO CHAT - CLAIMED NAMES ONLY)
+// LOGIN / SIGN-UP MODAL (RULER NAME + PASSWORD)
+// ============================================================================
+
+function ensureLoginModalUI() {
+  let modal = document.getElementById("modal-claim-name");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "modal-claim-name";
+    modal.className = "modal-overlay hidden";
+    document.body.appendChild(modal);
+  }
+
+  modal.innerHTML = `
+    <div class="modal-box" style="max-width:410px;">
+      <h3 style="color:#e6c15c;font-size:1.25rem;text-align:center;">👑 Ruler Login & Sign Up</h3>
+      <p style="font-size:0.84rem;color:#cfc4c8;text-align:center;line-height:1.4;">
+        Enter your Ruler name and password to log in or register a new kingdom account.
+      </p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <label style="font-size:0.78rem;color:#d4af37;font-weight:700;">RULER NAME</label>
+        <input id="input-claim-name" class="lb-input" style="width:100%;padding:9px 11px;" type="text" maxlength="18" placeholder="Enter Ruler name..." autocomplete="username" />
+        <label style="font-size:0.78rem;color:#d4af37;font-weight:700;margin-top:4px;">PASSWORD</label>
+        <input id="input-claim-password" class="lb-input" style="width:100%;padding:9px 11px;" type="password" placeholder="Enter password (any length)..." autocomplete="current-password" />
+      </div>
+      <div id="claim-error-msg" style="font-size:0.8rem;color:#ff8a80;min-height:18px;text-align:center;"></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button id="btn-claim-cancel" class="btn-gothic" style="padding:9px 14px;font-size:0.88rem;">Cancel</button>
+        <button id="btn-claim-submit" class="btn-gothic" style="padding:9px 16px;font-size:0.88rem;border-color:#ffd54f;color:#ffe082;">✔ Login / Register</button>
+      </div>
+    </div>
+  `;
+
+  const nameInput = document.getElementById("input-claim-name");
+  const passInput = document.getElementById("input-claim-password");
+  const submitBtn = document.getElementById("btn-claim-submit");
+  const cancelBtn = document.getElementById("btn-claim-cancel");
+  const errEl = document.getElementById("claim-error-msg");
+
+  const handleSubmit = async () => {
+    const rawName = nameInput ? nameInput.value.trim() : "";
+    const rawPass = passInput ? passInput.value : "";
+
+    if (!rawName || rawName.length < 2) {
+      if (errEl) errEl.textContent = "Ruler name must be at least 2 characters.";
+      return;
+    }
+
+    submitBtn.disabled = true;
+    if (errEl) {
+      errEl.style.color = "#ffe082";
+      errEl.textContent = "Signing in...";
+    }
+
+    const res = await loginOrRegisterRuler(rawName, rawPass);
+    submitBtn.disabled = false;
+
+    if (!res.ok) {
+      if (errEl) {
+        errEl.style.color = "#ff8a80";
+        errEl.textContent = res.error || "Login failed.";
+      }
+      return;
+    }
+
+    if (errEl) errEl.textContent = "";
+    modal.classList.add("hidden");
+    refreshMainMenuButtons();
+
+    if (typeof addLog === "function" && game && game.started) {
+      addLog(
+        res.mode === "login"
+          ? `👑 Welcome back, Ruler ${rawName}!`
+          : `👑 Registered new Ruler account: ${rawName}!`,
+        "good"
+      );
+    }
+
+    if (window._afterLoginAction === "leaderboard") {
+      window._afterLoginAction = null;
+      showScreen("screen-leaderboard");
+      renderLeaderboardScreen("days");
+    } else if (window._afterLoginAction === "chat") {
+      window._afterLoginAction = null;
+      openRealmChat();
+    }
+  };
+
+  if (submitBtn) submitBtn.addEventListener("click", handleSubmit);
+  if (cancelBtn) cancelBtn.addEventListener("click", () => modal.classList.add("hidden"));
+  [nameInput, passInput].forEach((inp) => {
+    if (inp) {
+      inp.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") handleSubmit();
+        if (e.key === "Escape") modal.classList.add("hidden");
+      });
+    }
+  });
+}
+
+function openRulerLoginModal(afterAction = null) {
+  window._afterLoginAction = afterAction;
+  ensureLoginModalUI();
+  const modal = document.getElementById("modal-claim-name");
+  const nameInput = document.getElementById("input-claim-name");
+  const passInput = document.getElementById("input-claim-password");
+  const errEl = document.getElementById("claim-error-msg");
+  if (errEl) errEl.textContent = "";
+  if (passInput) passInput.value = "";
+  if (modal) modal.classList.remove("hidden");
+  if (nameInput) {
+    nameInput.value = "";
+    setTimeout(() => nameInput.focus(), 30);
+  }
+}
+
+// ============================================================================
+// REALM CHAT UI & KEYBOARD CONTROLS (PRESS "/" TO CHAT - LOGGED-IN RULERS ONLY)
 // ============================================================================
 
 function injectRealmChatUI() {
@@ -451,7 +568,7 @@ function injectRealmChatUI() {
 
         const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { nameClaimed: false };
         if (!lb.nameClaimed || !lb.playerName) {
-          appendRealmChatLine("System", "You must claim a Ruler name in Hall of the Damned before chatting!", true);
+          openRulerLoginModal("chat");
           return;
         }
 
@@ -515,7 +632,7 @@ function openRealmChat() {
 
   const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { nameClaimed: false };
   if (!lb.nameClaimed || !lb.playerName) {
-    appendRealmChatLine("System", "Claim a unique Ruler name in 🏆 Hall of the Damned to unlock chat!", true);
+    openRulerLoginModal("chat");
     return;
   }
 
@@ -554,18 +671,35 @@ function setRealmChatVisible(visible) {
 
 function refreshMainMenuButtons() {
   const btnCont = document.getElementById("btn-continue-game");
-  if (!btnCont) return;
-  let hasSave = false;
-  try {
-    const key = typeof SAVE_KEY !== "undefined" ? SAVE_KEY : "kotd_kingdom_save_v6";
-    hasSave = Boolean(localStorage.getItem(key));
-  } catch (e) {}
-  btnCont.classList.toggle("hidden", !hasSave);
+  if (btnCont) {
+    let hasSave = false;
+    try {
+      const key = typeof SAVE_KEY !== "undefined" ? SAVE_KEY : "kotd_kingdom_save_v6";
+      hasSave = Boolean(localStorage.getItem(key));
+    } catch (e) {}
+    btnCont.classList.toggle("hidden", !hasSave);
+  }
 
   const rulerEl = document.getElementById("menu-ruler-name");
   if (rulerEl && typeof loadLeaderboardData === "function") {
     const lb = loadLeaderboardData();
-    rulerEl.textContent = lb.nameClaimed && lb.playerName ? `Ruler: ${lb.playerName}` : "Ruler: Unclaimed";
+    if (lb.nameClaimed && lb.playerName) {
+      rulerEl.innerHTML = `Ruler: <strong>${lb.playerName}</strong> <button id="btn-menu-switch-acct" style="margin-left:8px;background:#261d2e;border:1px solid #6e5638;color:#ffd54f;padding:2px 8px;border-radius:4px;font-size:0.75rem;cursor:pointer;">Switch / Log Out</button>`;
+    } else {
+      rulerEl.innerHTML = `Ruler: Unclaimed <button id="btn-menu-login-acct" style="margin-left:8px;background:#3d2c14;border:1px solid #d4af37;color:#ffe082;padding:2px 9px;border-radius:4px;font-size:0.75rem;cursor:pointer;">🔑 Login / Register</button>`;
+    }
+
+    const loginBtn = document.getElementById("btn-menu-login-acct");
+    if (loginBtn) loginBtn.addEventListener("click", () => openRulerLoginModal(null));
+
+    const switchBtn = document.getElementById("btn-menu-switch-acct");
+    if (switchBtn) {
+      switchBtn.addEventListener("click", () => {
+        if (typeof logoutRulerAccount === "function") logoutRulerAccount();
+        refreshMainMenuButtons();
+        openRulerLoginModal(null);
+      });
+    }
   }
 }
 
@@ -629,7 +763,20 @@ function renderLeaderboardScreen(category = "days") {
   const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "" };
 
   if (signedEl) {
-    signedEl.textContent = lb.playerName ? `Signed in as: ${lb.playerName}` : "Not signed in";
+    signedEl.innerHTML = lb.playerName
+      ? `Signed in as: <strong>${lb.playerName}</strong> <button id="btn-lb-logout" style="margin-left:8px;background:#261d2e;border:1px solid #6e5638;color:#ffd54f;padding:2px 8px;border-radius:4px;font-size:0.75rem;cursor:pointer;">Log Out</button>`
+      : `Not signed in <button id="btn-lb-login" style="margin-left:8px;background:#3d2c14;border:1px solid #d4af37;color:#ffe082;padding:2px 8px;border-radius:4px;font-size:0.75rem;cursor:pointer;">Login / Register</button>`;
+
+    const lo = document.getElementById("btn-lb-logout");
+    if (lo) {
+      lo.addEventListener("click", () => {
+        if (typeof logoutRulerAccount === "function") logoutRulerAccount();
+        refreshMainMenuButtons();
+        openRulerLoginModal("leaderboard");
+      });
+    }
+    const li = document.getElementById("btn-lb-login");
+    if (li) li.addEventListener("click", () => openRulerLoginModal("leaderboard"));
   }
 
   if (personalEl) {
@@ -675,13 +822,10 @@ function openLeaderboardWithGate() {
     syncLeaderboardToCloud();
   }
   const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "", nameClaimed: false };
-  const gateModal = document.getElementById("modal-claim-name");
 
   if (!lb.playerName || !lb.nameClaimed) {
-    if (gateModal) {
-      gateModal.classList.remove("hidden");
-      return;
-    }
+    openRulerLoginModal("leaderboard");
+    return;
   }
   showScreen("screen-leaderboard");
   renderLeaderboardScreen("days");
@@ -689,6 +833,7 @@ function openLeaderboardWithGate() {
 
 function bindAllUIEvents() {
   injectRealmChatUI();
+  ensureLoginModalUI();
 
   const goMenuFromTitle = () => {
     const titleEl = document.getElementById("screen-title") || document.getElementById("screen-start");
@@ -775,45 +920,6 @@ function bindAllUIEvents() {
       renderLeaderboardScreen(tab.dataset.cat || "days");
     });
   });
-
-  const btnClaimSubmit = document.getElementById("btn-claim-submit");
-  if (btnClaimSubmit) {
-    btnClaimSubmit.addEventListener("click", async () => {
-      const input = document.getElementById("input-claim-name");
-      const errEl = document.getElementById("claim-error-msg");
-      const rawName = input ? input.value.trim() : "";
-      if (!rawName || rawName.length < 2) {
-        if (errEl) errEl.textContent = "Name must be at least 2 characters.";
-        return;
-      }
-      btnClaimSubmit.disabled = true;
-      if (errEl) errEl.textContent = "Checking availability...";
-      if (typeof claimUniqueUsername === "function") {
-        const res = await claimUniqueUsername(rawName);
-        btnClaimSubmit.disabled = false;
-        if (!res.ok) {
-          if (errEl) errEl.textContent = res.error || "Name unavailable.";
-          return;
-        }
-      } else {
-        btnClaimSubmit.disabled = false;
-      }
-      if (errEl) errEl.textContent = "";
-      const gateModal = document.getElementById("modal-claim-name");
-      if (gateModal) gateModal.classList.add("hidden");
-      refreshMainMenuButtons();
-      showScreen("screen-leaderboard");
-      renderLeaderboardScreen("days");
-    });
-  }
-
-  const btnClaimCancel = document.getElementById("btn-claim-cancel");
-  if (btnClaimCancel) {
-    btnClaimCancel.addEventListener("click", () => {
-      const gateModal = document.getElementById("modal-claim-name");
-      if (gateModal) gateModal.classList.add("hidden");
-    });
-  }
 
   const btnSendRaid = document.getElementById("btn-send-raid");
   if (btnSendRaid && typeof startAnimatedCampRaid === "function") {

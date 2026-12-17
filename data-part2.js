@@ -1,5 +1,5 @@
 // ============================================================================
-// data-part2.js - Save/Load, Offline Earnings, Strict Unique Names & Live Realm Chat
+// data-part2.js - Save/Load, Offline Earnings, Login/Sign-Up (Name + Password) & Realm Chat
 // ============================================================================
 
 window.SUPABASE_URL = window.SUPABASE_URL || (typeof SUPABASE_URL !== "undefined" ? SUPABASE_URL : "https://ykqysczfjdgmknmtpajw.supabase.co");
@@ -48,6 +48,22 @@ function loadLeaderboardData() {
 function saveLeaderboardData(data) {
   try {
     localStorage.setItem(window.LB_LOCAL_KEY, JSON.stringify(data));
+  } catch (e) {}
+}
+
+function logoutRulerAccount() {
+  try {
+    const newId = "plr_" + Math.random().toString(36).substring(2, 11) + "_" + Date.now().toString(36);
+    localStorage.setItem("kotd_player_uuid", newId);
+    saveLeaderboardData({
+      playerId: newId,
+      playerName: "",
+      nameClaimed: false,
+      bestDays: 1,
+      bestEnemies: 0,
+      bestBosses: 0,
+      bestPop: 5
+    });
   } catch (e) {}
 }
 
@@ -114,58 +130,73 @@ function computeAndApplyOfflineEarnings(state) {
   return totalGained > 0 ? { elapsedSec: cappedSec, gains } : null;
 }
 
-// Strictly prevents claiming a username already taken by another player_id (even offline)
-async function claimUniqueUsername(rawName) {
+// Unified Login / Sign-Up with Ruler Name + Password (no password restrictions)
+async function loginOrRegisterRuler(rawName, rawPassword) {
   const clean = String(rawName || "").replace(/\s+/g, " ").trim();
+  const pass = String(rawPassword ?? "");
+
   if (clean.length < 2 || clean.length > 18) {
-    return { ok: false, error: "Username must be 2–18 characters." };
+    return { ok: false, error: "Ruler name must be 2–18 characters." };
   }
   if (!/^[a-zA-Z0-9 _-]+$/.test(clean)) {
-    return { ok: false, error: "Use only letters, numbers, spaces, _ or -." };
+    return { ok: false, error: "Name can only use letters, numbers, spaces, _ or -." };
   }
 
   const lb = loadLeaderboardData();
-  const myId = lb.playerId || getOrCreatePlayerId();
   const lowerClean = clean.toLowerCase();
+  const encodedExact = encodeURIComponent(clean.replace(/[%_]/g, "\$&"));
 
   try {
-    // 1. Check both leaderboard and online_kingdoms tables (case-insensitive exact match, no wildcards)
-    const encodedExact = encodeURIComponent(clean.replace(/[%_]/g, "\$&"));
-    const [lbRes, onlineRes] = await Promise.all([
-      fetch(`${window.SUPABASE_URL}/rest/v1/leaderboard?name=ilike.${encodedExact}&select=player_id,name`, {
+    const lbRes = await fetch(
+      `${window.SUPABASE_URL}/rest/v1/leaderboard?name=ilike.${encodedExact}&select=*`,
+      {
         headers: {
           apikey: window.SUPABASE_ANON_KEY,
           Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`
         }
-      }),
-      fetch(`${window.SUPABASE_URL}/rest/v1/online_kingdoms?name=ilike.${encodedExact}&select=player_id,name`, {
-        headers: {
-          apikey: window.SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`
-        }
-      })
-    ]);
+      }
+    );
 
     if (!lbRes.ok) {
-      return { ok: false, error: "Could not verify name availability. Check your connection." };
+      return { ok: false, error: "Could not reach server. Check your connection." };
     }
 
-    const existingLb = await lbRes.json();
-    if (Array.isArray(existingLb) && existingLb.some((row) => row.player_id !== myId && String(row.name || "").trim().toLowerCase() === lowerClean)) {
-      return { ok: false, error: "That Ruler name is already claimed by another player!" };
-    }
+    const rows = await lbRes.json();
+    const existing = Array.isArray(rows)
+      ? rows.find((r) => String(r.name || "").trim().toLowerCase() === lowerClean)
+      : null;
 
-    if (onlineRes.ok) {
-      const existingOnline = await onlineRes.json();
-      if (Array.isArray(existingOnline) && existingOnline.some((row) => row.player_id !== myId && String(row.name || "").trim().toLowerCase() === lowerClean)) {
-        return { ok: false, error: "That Ruler name is currently in use!" };
+    if (existing) {
+      const storedPass = existing.password ?? "";
+      if (storedPass !== pass) {
+        return { ok: false, error: "Wrong password for this Ruler name!" };
       }
+
+      // Log into existing Ruler account and restore cloud records
+      const accountId = existing.player_id || getOrCreatePlayerId();
+      try {
+        localStorage.setItem("kotd_player_uuid", accountId);
+      } catch (e) {}
+
+      lb.playerId = accountId;
+      lb.playerName = existing.name;
+      lb.nameClaimed = true;
+      lb.bestDays = Math.max(lb.bestDays || 1, Number(existing.days) || 1);
+      lb.bestEnemies = Math.max(lb.bestEnemies || 0, Number(existing.enemies) || 0);
+      lb.bestBosses = Math.max(lb.bestBosses || 0, Number(existing.bosses) || 0);
+      lb.bestPop = Math.max(lb.bestPop || 5, Number(existing.pop) || 5);
+      saveLeaderboardData(lb);
+
+      await syncOnlineKingdomPresence();
+      return { ok: true, mode: "login" };
     }
 
-    // 2. Immediately reserve the name in Supabase leaderboard so nobody else can claim it
-    const reservePayload = {
+    // New Ruler account registration
+    const myId = lb.playerId || getOrCreatePlayerId();
+    const newPayload = {
       player_id: myId,
       name: clean,
+      password: pass,
       days: Math.max(lb.bestDays || 1, game ? game.day || 1 : 1),
       enemies: Math.max(lb.bestEnemies || 0, game ? game.enemiesDefeated || 0 : 0),
       bosses: Math.max(lb.bestBosses || 0, game ? game.bossesDefeated || 0 : 0),
@@ -181,11 +212,11 @@ async function claimUniqueUsername(rawName) {
         "Content-Type": "application/json",
         Prefer: "resolution=merge-duplicates"
       },
-      body: JSON.stringify(reservePayload)
+      body: JSON.stringify(newPayload)
     });
 
     if (!writeRes.ok) {
-      return { ok: false, error: "That Ruler name was just claimed by someone else!" };
+      return { ok: false, error: "Could not register Ruler account. Try another name." };
     }
 
     lb.playerId = myId;
@@ -194,10 +225,14 @@ async function claimUniqueUsername(rawName) {
     saveLeaderboardData(lb);
 
     await syncOnlineKingdomPresence();
-    return { ok: true };
+    return { ok: true, mode: "register" };
   } catch (e) {
-    return { ok: false, error: "Network error verifying Ruler name. Try again." };
+    return { ok: false, error: "Network error during login. Try again." };
   }
+}
+
+async function claimUniqueUsername(rawName, rawPassword = "") {
+  return loginOrRegisterRuler(rawName, rawPassword);
 }
 
 function recordRunToLeaderboard(isGameOver = false) {
@@ -248,7 +283,7 @@ async function fetchGlobalLeaderboard(orderByCol = "days") {
   const col = allowedCols.includes(orderByCol) ? orderByCol : "days";
   try {
     const res = await fetch(
-      `${window.SUPABASE_URL}/rest/v1/leaderboard?select=*&order=${col}.desc&limit=50`,
+      `${window.SUPABASE_URL}/rest/v1/leaderboard?select=player_id,name,days,enemies,bosses,pop,updated_at&order=${col}.desc&limit=50`,
       {
         headers: {
           apikey: window.SUPABASE_ANON_KEY,
@@ -338,7 +373,7 @@ async function syncOnlineKingdomPresence() {
 async function sendRealmChatMessage(rawText) {
   const lb = loadLeaderboardData();
   if (!lb.nameClaimed || !lb.playerName) {
-    return { ok: false, error: "Claim a Ruler name in Hall of the Damned to chat!" };
+    return { ok: false, error: "Log in with a Ruler name to chat!" };
   }
 
   const cleanMsg = String(rawText || "").trim().slice(0, 140);
