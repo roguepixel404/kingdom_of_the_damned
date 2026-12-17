@@ -497,7 +497,7 @@ function tickActiveCampRaid(dt) {
   }
 
   if (game.soldiers <= 0) {
-    addLog(`💀 Your raid party at ${camp.name} was wiped out!`, "bad");
+    addLog(`💀 Your raid party at " + camp+name + " was wiped out!`, "bad");
     game.activeRaid = null;
     return;
   }
