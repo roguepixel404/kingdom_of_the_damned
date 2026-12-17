@@ -1,8 +1,8 @@
 // ============================================================================
-// data-part1.js - Core Constants, Tiers, Merchant & Economy Helpers
+// data-part1.js - Core Constants, Tiers, Infinite Scaling & Economy Helpers
 // ============================================================================
 
-const SUPABASE_URL = "https://ykqysczfjdgmknmtpajw.supabase.co";
+const SUPABASE_URL = "https://supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_hhWfM0PSWiahVeAG8EtWmg_l3UGgiyP";
 const SAVE_KEY = "kotd_kingdom_save_v6";
 const SETTINGS_KEY = "kotd_settings_v6";
@@ -30,11 +30,11 @@ const ARMOR_TIERS = [
 ];
 
 const TELESCOPE_TIERS = [
-  { level: 1, name: "Brass Spyglass", range: 1100, zoomMin: 0.55 },
-  { level: 2, name: "Watchtower Lens", range: 1800, zoomMin: 0.42 },
-  { level: 3, name: "Surveyor Refractor", range: 2600, zoomMin: 0.34 },
-  { level: 4, name: "Astronomer Scope", range: 3600, zoomMin: 0.28 },
-  { level: 5, name: "Deep-Realm Observatory", range: 5000, zoomMin: 0.22 }
+  { level: 1, name: "Brass Spyglass", range: 1100, zoomMin: 0.52 },
+  { level: 2, name: "Watchtower Lens", range: 1800, zoomMin: 0.40 },
+  { level: 3, name: "Surveyor Refractor", range: 2600, zoomMin: 0.30 },
+  { level: 4, name: "Astronomer Scope", range: 3600, zoomMin: 0.22 },
+  { level: 5, name: "Deep-Realm Observatory", range: 5000, zoomMin: 0.16 }
 ];
 
 const MERCHANT_TRADES = [
@@ -157,9 +157,43 @@ function getIdleWorkers() {
   return Math.max(0, (game.civilians || 0) - getAssignedWorkers());
 }
 
+function getWallTierInfo(idx) {
+  const i = Math.max(0, Number(idx) || 0);
+  if (i < WALL_TIERS.length) return WALL_TIERS[i];
+  const extra = i - (WALL_TIERS.length - 1);
+  const base = WALL_TIERS[WALL_TIERS.length - 1];
+  return {
+    tier: `Aegis +${extra}`,
+    name: `Aegis Energy Barrier +${extra}`,
+    maxHp: Math.round(base.maxHp * Math.pow(1.65, extra)),
+    cost: {
+      diamond: Math.round(90 * Math.pow(1.4, extra)),
+      uranium: Math.round(60 * Math.pow(1.45, extra)),
+      plutonium: Math.round(25 * Math.pow(1.45, extra))
+    }
+  };
+}
+
+function getArmorTierInfo(idx) {
+  const i = Math.max(0, Number(idx) || 0);
+  if (i < ARMOR_TIERS.length) return ARMOR_TIERS[i];
+  const extra = i - (ARMOR_TIERS.length - 1);
+  const base = ARMOR_TIERS[ARMOR_TIERS.length - 1];
+  return {
+    name: `Isotope Exosuit +${extra}`,
+    dmg: Math.round(base.dmg * Math.pow(1.45, extra)),
+    hp: Math.round(base.hp * Math.pow(1.45, extra)),
+    cost: {
+      diamond: Math.round(45 * Math.pow(1.4, extra)),
+      uranium: Math.round(25 * Math.pow(1.45, extra)),
+      plutonium: Math.round(12 * Math.pow(1.45, extra))
+    }
+  };
+}
+
 function getSoldierStats() {
   const idx = game ? game.armorIndex || 0 : 0;
-  return ARMOR_TIERS[idx] || ARMOR_TIERS[0];
+  return getArmorTierInfo(idx);
 }
 
 function getTelescopeTierInfo(level) {
@@ -167,7 +201,7 @@ function getTelescopeTierInfo(level) {
   const preset = TELESCOPE_TIERS[lv - 1];
   const name = preset ? preset.name : `Aetherial Array Lv.${lv}`;
   const range = preset ? preset.range : 5000 + (lv - 5) * 1600;
-  const zoomMin = preset ? preset.zoomMin : Math.max(0.08, 0.22 * Math.pow(0.88, lv - 5));
+  const zoomMin = preset ? preset.zoomMin : Math.max(0.08, 0.16 * Math.pow(0.88, lv - 5));
   const nextCost = {
     wood: Math.round(70 * Math.pow(1.5, lv - 1)),
     stone: Math.round(55 * Math.pow(1.5, lv - 1)),
@@ -209,6 +243,24 @@ function getEfficiencyMult() {
   return Number((happyMult * relicMult * reactorMult).toFixed(2));
 }
 
+function getMineRatesPerSec(w, lv, eff) {
+  const workers = Math.max(0, Number(w) || 0);
+  const level = Math.max(1, Number(lv) || 1);
+  const over = Math.max(0, level - 6);
+  const commonMult = Math.pow(0.84, over);
+  const rareMult = 1 + over * 0.35;
+
+  return {
+    stone: workers * 0.18 * eff * commonMult,
+    coal: workers * 0.20 * eff * commonMult,
+    iron: level >= 2 ? workers * 0.11 * eff * (1 + over * 0.08) : 0,
+    copper: level >= 3 ? workers * 0.09 * eff * (1 + over * 0.12) : 0,
+    diamond: level >= 4 ? workers * 0.05 * eff * rareMult : 0,
+    uranium: level >= 5 ? workers * 0.025 * eff * rareMult : 0,
+    plutonium: level >= 6 ? workers * 0.014 * eff * rareMult : 0
+  };
+}
+
 function getBuildingRateSummary(key) {
   if (!game) return "";
   const w = (game.workers && game.workers[key]) || 0;
@@ -220,9 +272,17 @@ function getBuildingRateSummary(key) {
     return `+${rate} Wood/s (Cap: ∞)`;
   }
   if (key === "mine") {
-    const st = (w * 0.18 * eff).toFixed(2);
-    const co = (w * 0.20 * eff).toFixed(2);
-    return `+${st} Stone/s, +${co} Coal/s`;
+    const m = getMineRatesPerSec(w, lv, eff);
+    const parts = [
+      `+${m.stone.toFixed(2)} Stone/s`,
+      `+${m.coal.toFixed(2)} Coal/s`
+    ];
+    if (lv >= 2) parts.push(`+${m.iron.toFixed(2)} Iron/s`);
+    if (lv >= 3) parts.push(`+${m.copper.toFixed(2)} Copper/s`);
+    if (lv >= 4) parts.push(`+${m.diamond.toFixed(2)} Diamond/s`);
+    if (lv >= 5) parts.push(`+${m.uranium.toFixed(3)} Uranium/s`);
+    if (lv >= 6) parts.push(`+${m.plutonium.toFixed(3)} Plutonium/s`);
+    return parts.join(", ");
   }
   if (key === "butcher") {
     const rate = (w * 0.40 * (1 + (lv - 1) * 0.28) * eff).toFixed(2);
@@ -342,7 +402,7 @@ function getStationUpgradeCost(key) {
   if (key === "kitchen") {
     return {
       stone: Math.round(40 * mult),
-      coal: Math.round(25 * mult),
+      coal: Math.round(25 * Math.pow(1.45, lv - 1)),
       iron: lv >= 2 ? Math.round(15 * Math.pow(1.45, lv - 2)) : 0
     };
   }
