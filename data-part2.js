@@ -1,563 +1,291 @@
-// data-part2.js - Supabase REST Leaderboard, Live Neighbor Kingdoms, Offline Earnings & Economy Helpers
+// ============================================================================
+// data-part2.js - Save/Load, Offline Earnings, & Live Supabase Leaderboard + Join Broadcasts
+// ============================================================================
 
-window.SUPABASE_URL = "https://ykqysczfjdgmknmtpajw.supabase.co";
-window.SUPABASE_ANON_KEY = "sb_publishable_hhWfM0PSWiahVeAG8EtWmg_l3UGgiyP";
+const SUPABASE_URL = "https://supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJkcndjdHFucWhwZndvYnpleHl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3MDQyMTYsImV4cCI6MjA5MTI4MDIxNn0.xD19K48T2f3W1_G88m-xY5vW8P8P8u9i9k8V3p-9sY0";
 
-function defaultGameState() {
-  return {
-    runId: `run_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
-    lastSavedAt: Date.now(),
-    day: 1,
-    isNight: false,
-    phaseTimer: DAY_DURATION,
-    civilians: 5,
-    babies: 0,
-    babyGrowList: [],
-    soldiers: 0,
-    wallIndex: 0,
-    wallHp: 100,
-    armorIndex: 0,
-    homes: 2,
-    towers: 0,
-    shrines: 0,
-    telescopeLevel: 0,
-    hospitalBuilt: false,
-    hospitalLevel: 1,
-    reactorBuilt: false,
-    reactorFuelTimer: 0,
-    campBuilt: false,
-    smithBuilt: false,
-    happiness: 80,
-    enemiesDefeated: 0,
-    bossesDefeated: 0,
-    peakPop: 5,
-    runRecorded: false,
-    merchantActive: false,
-    merchantTimer: 0,
-    merchantOfferedIds: [],
-    relics: { turretCore: false, moraleBanner: false },
-    abandonedCamps: [],
-    activeRaid: null,
-    resources: {
-      wood: 60,
-      stone: 40,
-      coal: 25,
-      iron: 0,
-      copper: 0,
-      diamond: 0,
-      uranium: 0,
-      plutonium: 0,
-      rawMeat: 15,
-      meals: 10
-    },
-    workers: {
-      lumberjack: 0,
-      mine: 0,
-      butcher: 0,
-      kitchen: 0,
-      camp: 0,
-      smith: 0
-    },
-    levels: {
-      lumberjack: 1,
-      mine: 1,
-      butcher: 1,
-      kitchen: 1,
-      camp: 1,
-      smith: 1
-    },
-    trainTimer: 0,
-    reproTimer: 0,
-    campSpawnTimer: 35,
-    nightSpawnTimer: 0,
-    nightAttackTimer: 0,
-    nightBossSpawned: false,
-    nightTotalThreat: 0,
-    nightClearedThreat: 0
-  };
-}
+const SAVE_KEY = "kotd_kingdom_save_v6";
+const LB_LOCAL_KEY = "kotd_leaderboard_v6";
 
-function getDefaultLeaderboardData() {
-  return {
-    playerId: `player_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
-    playerName: "",
-    nameClaimed: false,
-    bestDays: 0,
-    bestEnemies: 0,
-    bestBosses: 0,
-    bestPop: 0,
-    totalEnemies: 0,
-    totalBosses: 0,
-    runs: []
-  };
+let onlineNeighbors = [];
+let knownOnlinePlayerIds = new Set();
+let hasInitialNeighborScan = false;
+
+function getOrCreatePlayerId() {
+  try {
+    let pid = localStorage.getItem("kotd_player_uuid");
+    if (!pid) {
+      pid = "plr_" + Math.random().toString(36).substring(2, 11) + "_" + Date.now().toString(36);
+      localStorage.setItem("kotd_player_uuid", pid);
+    }
+    return pid;
+  } catch (e) {
+    return "plr_guest_" + Date.now();
+  }
 }
 
 function loadLeaderboardData() {
-  try {
-    const raw = localStorage.getItem(LEADERBOARD_KEY);
-    if (!raw) {
-      const fresh = getDefaultLeaderboardData();
-      saveLeaderboardData(fresh);
-      return fresh;
-    }
-    const parsed = JSON.parse(raw);
-    const merged = {
-      ...getDefaultLeaderboardData(),
-      ...parsed,
-      runs: Array.isArray(parsed.runs) ? parsed.runs : []
-    };
-    if (!merged.nameClaimed || merged.playerName === "Ashen Throne") {
-      merged.playerName = "";
-      merged.nameClaimed = false;
-    }
-    recalculateLeaderboardStats(merged);
-    saveLeaderboardData(merged);
-    return merged;
-  } catch (e) {
-    return getDefaultLeaderboardData();
-  }
-}
-
-function saveLeaderboardData(lb) {
-  try {
-    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(lb));
-  } catch (e) {}
-}
-
-function recalculateLeaderboardStats(lb) {
-  if (!lb || !Array.isArray(lb.runs)) return;
-  lb.bestDays = lb.runs.reduce((m, r) => Math.max(m, r.days || 0), lb.bestDays || 0);
-  lb.bestEnemies = lb.runs.reduce((m, r) => Math.max(m, r.enemies || 0), lb.bestEnemies || 0);
-  lb.bestBosses = lb.runs.reduce((m, r) => Math.max(m, r.bosses || 0), lb.bestBosses || 0);
-  lb.bestPop = lb.runs.reduce((m, r) => Math.max(m, r.pop || 0), lb.bestPop || 0);
-  lb.totalEnemies = lb.runs.reduce((sum, r) => sum + (r.enemies || 0), 0);
-  lb.totalBosses = lb.runs.reduce((sum, r) => sum + (r.bosses || 0), 0);
-}
-
-async function syncLeaderboardToCloud() {
-  if (!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY) return;
-  const lb = loadLeaderboardData();
-  recalculateLeaderboardStats(lb);
-  saveLeaderboardData(lb);
-
-  const cleanName = (lb.playerName || "").trim();
-  if (!cleanName || !lb.nameClaimed) return;
-
-  try {
-    await fetch(`${window.SUPABASE_URL}/rest/v1/leaderboard?on_conflict=username_key`, {
-      method: "POST",
-      headers: {
-        "apikey": window.SUPABASE_ANON_KEY,
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates"
-      },
-      body: JSON.stringify({
-        username_key: cleanName.toLowerCase(),
-        player_id: lb.playerId,
-        name: cleanName,
-        days: lb.bestDays || 0,
-        enemies: lb.bestEnemies || 0,
-        bosses: lb.bestBosses || 0,
-        pop: lb.bestPop || 0,
-        updated_at: Date.now()
-      })
-    });
-  } catch (e) {
-    console.warn("Supabase sync failed:", e);
-  }
-}
-
-async function syncOnlineKingdomPresence() {
-  if (!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY || !game) return;
-  const lb = loadLeaderboardData();
-  const cleanName = (lb.playerName || "").trim();
-  if (!cleanName || !lb.nameClaimed) return;
-
-  try {
-    await fetch(`${window.SUPABASE_URL}/rest/v1/online_kingdoms?on_conflict=player_id`, {
-      method: "POST",
-      headers: {
-        "apikey": window.SUPABASE_ANON_KEY,
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates"
-      },
-      body: JSON.stringify({
-        player_id: lb.playerId,
-        name: cleanName,
-        day: Math.max(1, Math.floor(game.day || 1)),
-        wall_index: Math.max(0, Math.floor(game.wallIndex || 0)),
-        homes: Math.max(1, Math.floor(game.homes || 2)),
-        towers: Math.max(0, Math.floor(game.towers || 0)),
-        shrines: Math.max(0, Math.floor(game.shrines || 0)),
-        pop: getTotalPop(),
-        soldiers: Math.max(0, Math.floor(game.soldiers || 0)),
-        is_night: Boolean(game.isNight),
-        updated_at: Date.now()
-      })
-    });
-
-    const cutoff = Date.now() - 45000;
-    const res = await fetch(
-      `${window.SUPABASE_URL}/rest/v1/online_kingdoms?select=player_id,name,day,wall_index,homes,towers,shrines,pop,soldiers,is_night,updated_at&updated_at=gte.${cutoff}&limit=12`,
-      {
-        method: "GET",
-        headers: {
-          "apikey": window.SUPABASE_ANON_KEY,
-          "Accept": "application/json"
-        }
-      }
-    );
-    if (res.ok) {
-      const rows = await res.json();
-      if (Array.isArray(rows)) {
-        onlineNeighbors = rows.filter((r) => r.player_id !== lb.playerId);
-      }
-    }
-  } catch (e) {}
-}
-
-async function claimUniqueUsername(rawName) {
-  const clean = rawName.trim().replace(/\s+/g, " ");
-  if (clean.length < 2 || clean.length > 18) {
-    return { ok: false, error: "Username must be 2 to 18 characters." };
-  }
-  if (!/^[a-zA-Z0-9 _-]+$/.test(clean)) {
-    return { ok: false, error: "Use only letters, numbers, spaces, - or _." };
-  }
-
-  const lb = loadLeaderboardData();
-  const key = clean.toLowerCase();
-
-  try {
-    const res = await fetch(
-      `${window.SUPABASE_URL}/rest/v1/leaderboard?select=player_id&username_key=eq.${encodeURIComponent(key)}`,
-      {
-        method: "GET",
-        headers: {
-          "apikey": window.SUPABASE_ANON_KEY,
-          "Accept": "application/json"
-        }
-      }
-    );
-
-    if (!res.ok) {
-      return { ok: false, error: "Database error checking name. Try again." };
-    }
-
-    const rows = await res.json();
-    if (Array.isArray(rows) && rows.length > 0 && rows[0].player_id !== lb.playerId) {
-      return { ok: false, error: `"${clean}" is already taken! Choose another name.` };
-    }
-
-    lb.playerName = clean;
-    lb.nameClaimed = true;
-    saveLeaderboardData(lb);
-    await syncLeaderboardToCloud();
-    if (game) syncOnlineKingdomPresence();
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: "Connection error. Check your internet and try again." };
-  }
-}
-
-async function fetchGlobalLeaderboard() {
-  try {
-    const res = await fetch(
-      `${window.SUPABASE_URL}/rest/v1/leaderboard?select=player_id,name,days,enemies,bosses,pop&limit=100`,
-      {
-        method: "GET",
-        headers: {
-          "apikey": window.SUPABASE_ANON_KEY,
-          "Accept": "application/json"
-        }
-      }
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data) ? data : [];
-  } catch (e) {
-    return [];
-  }
-}
-
-function estimateKillsForOlderSave(state) {
-  if (!state) return { enemies: 0, bosses: 0 };
-  if (typeof state.enemiesDefeated === "number" && state.enemiesDefeated > 0) {
-    return {
-      enemies: Math.floor(state.enemiesDefeated),
-      bosses: Math.floor(state.bossesDefeated || 0)
-    };
-  }
-  const completedNights = Math.max(0, (state.day || 1) - 1);
-  let estEnemies = 0;
-  for (let d = 1; d <= completedNights; d++) {
-    estEnemies += Math.ceil((60 + d * 45) / 15);
-    if (d % 5 === 0) estEnemies += 1;
-  }
-  const estBosses = Math.floor(completedNights / 5);
-  return { enemies: estEnemies, bosses: estBosses };
-}
-
-function recordRunToLeaderboard(isFinal = false) {
-  if (!game) return;
-  const lb = loadLeaderboardData();
-  if (!game.runId) game.runId = `run_${Date.now()}_${Math.floor(Math.random() * 99999)}`;
-
-  const days = Math.max(1, Math.floor(game.day || 1));
-  const enemies = Math.max(0, Math.floor(game.enemiesDefeated || 0));
-  const bosses = Math.max(0, Math.floor(game.bossesDefeated || 0));
-  const currentPop = (game.civilians || 0) + (game.babies || 0) + (game.soldiers || 0);
-  const pop = Math.max(currentPop, Math.floor(game.peakPop || 0));
-
-  const existingIdx = lb.runs.findIndex((r) => r.runId === game.runId);
-  const wasAlreadyFallen = existingIdx >= 0 && lb.runs[existingIdx].status === "Fallen";
-
-  const entry = {
-    runId: game.runId,
-    date: new Date().toLocaleDateString(),
-    days,
-    enemies,
-    bosses,
-    pop,
-    status: isFinal || wasAlreadyFallen ? "Fallen" : "Active"
+  const fallback = {
+    playerId: getOrCreatePlayerId(),
+    playerName: "",
+    nameClaimed: false,
+    bestDays: 1,
+    bestEnemies: 0,
+    bestBosses: 0,
+    bestPop: 5
   };
-
-  if (existingIdx >= 0) lb.runs[existingIdx] = entry;
-  else lb.runs.unshift(entry);
-  lb.runs = lb.runs.slice(0, 25);
-
-  recalculateLeaderboardStats(lb);
-  if (isFinal) game.runRecorded = true;
-  saveLeaderboardData(lb);
+  try {
+    const raw = localStorage.getItem(LB_LOCAL_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return { ...fallback, ...parsed, playerId: parsed.playerId || fallback.playerId };
+  } catch (e) {
+    return fallback;
+  }
 }
 
-function loadSettings() {
+function saveLeaderboardData(data) {
   try {
-    const r = localStorage.getItem(SETTINGS_KEY);
-    if (r) settings = { ...settings, ...JSON.parse(r) };
+    localStorage.setItem(LB_LOCAL_KEY, JSON.stringify(data));
   } catch (e) {}
 }
-function persistSettings() {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+
+function persistSaveGame() {
+  if (!game || game.gameOver) return;
+  try {
+    const snapshot = {
+      ...game,
+      savedAt: Date.now()
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
+  } catch (e) {}
 }
 
 function loadSaveGame() {
   try {
-    const r = localStorage.getItem(SAVE_KEY);
-    if (!r) return null;
-    const p = JSON.parse(r);
-    const b = defaultGameState();
-    const merged = {
-      ...b,
-      ...p,
-      runId: p.runId || `legacy_${p.day || 1}`,
-      lastSavedAt: typeof p.lastSavedAt === "number" ? p.lastSavedAt : Date.now(),
-      babyGrowList: Array.isArray(p.babyGrowList) ? p.babyGrowList : [],
-      abandonedCamps: Array.isArray(p.abandonedCamps) ? p.abandonedCamps : [],
-      activeRaid: null,
-      relics: { ...b.relics, ...(p.relics || {}) },
-      resources: { ...b.resources, ...(p.resources || {}) },
-      workers: { ...b.workers, ...(p.workers || {}) },
-      levels: { ...b.levels, ...(p.levels || {}) }
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const base = typeof defaultGameState === "function" ? defaultGameState() : {};
+    return {
+      ...base,
+      ...parsed,
+      resources: { ...(base.resources || {}), ...(parsed.resources || {}) },
+      workers: { ...(base.workers || {}), ...(parsed.workers || {}) },
+      levels: { ...(base.levels || {}), ...(parsed.levels || {}) },
+      relics: { ...(base.relics || {}), ...(parsed.relics || {}) },
+      babyGrowList: Array.isArray(parsed.babyGrowList) ? parsed.babyGrowList : [],
+      abandonedCamps: Array.isArray(parsed.abandonedCamps) ? parsed.abandonedCamps : [],
+      enemies: Array.isArray(parsed.enemies) ? parsed.enemies : [],
+      activeRaid: null
     };
-    const est = estimateKillsForOlderSave(merged);
-    merged.enemiesDefeated = est.enemies;
-    merged.bossesDefeated = est.bosses;
-    const curPop = (merged.civilians || 0) + (merged.babies || 0) + (merged.soldiers || 0);
-    merged.peakPop = Math.max(curPop, merged.peakPop || 0);
-    return merged;
   } catch (e) {
     return null;
   }
 }
 
 function computeAndApplyOfflineEarnings(state) {
-  if (!state || typeof state.lastSavedAt !== "number") return null;
-  const rawElapsedSec = (Date.now() - state.lastSavedAt) / 1000;
-  state.lastSavedAt = Date.now();
-  if (rawElapsedSec < 60) return null;
+  if (!state || !state.savedAt || state.isNight) return null;
+  const elapsedSec = Math.floor((Date.now() - state.savedAt) / 1000);
+  if (elapsedSec < 30) return null;
 
-  const cappedSec = Math.min(86400, rawElapsedSec);
-  const offlineSimSec = cappedSec / 100;
+  const cappedSec = Math.min(elapsedSec, 4 * 3600);
+  const w = state.workers || {};
+  const lv = state.levels || {};
+  const eff = 0.75;
 
-  const happyMult = Math.max(0.25, (state.happiness || 80) / 100);
-  const gains = {};
-  const addGain = (k, amt) => {
-    if (amt > 0) {
-      state.resources[k] = (state.resources[k] || 0) + amt;
-      gains[k] = (gains[k] || 0) + amt;
-    }
+  const gains = {
+    wood: Math.floor((w.lumberjack || 0) * 0.25 * (1 + ((lv.lumberjack || 1) - 1) * 0.25) * eff * cappedSec),
+    stone: Math.floor((w.mine || 0) * 0.18 * eff * cappedSec),
+    coal: Math.floor((w.mine || 0) * 0.20 * eff * cappedSec),
+    meals: Math.floor(Math.min((w.butcher || 0) * 0.20, (w.kitchen || 0) * 0.22) * eff * cappedSec)
   };
 
-  const w = state.workers || {};
-  const l = state.levels || {};
-
-  if ((w.lumberjack || 0) > 0) {
-    addGain("wood", w.lumberjack * 0.25 * (1 + ((l.lumberjack || 1) - 1) * 0.25) * happyMult * offlineSimSec);
-  }
-  if ((w.mine || 0) > 0) {
-    const mL = l.mine || 1;
-    addGain("stone", w.mine * 0.18 * happyMult * offlineSimSec);
-    addGain("coal", w.mine * 0.20 * happyMult * offlineSimSec);
-    const ticks = w.mine * happyMult * offlineSimSec;
-    if (mL >= 2) addGain("iron", ticks * 0.45 * 0.22);
-    if (mL >= 3) addGain("copper", ticks * 0.35 * 0.22);
-    if (mL >= 4) addGain("diamond", ticks * 0.25 * 0.22);
-    if (mL >= 5) addGain("uranium", ticks * 0.15 * 0.22);
-    if (mL >= 6) addGain("plutonium", ticks * 0.10 * 0.22);
-  }
-  if ((w.butcher || 0) > 0) {
-    addGain("rawMeat", w.butcher * 0.22 * (1 + ((l.butcher || 1) - 1) * 0.25) * happyMult * offlineSimSec);
-  }
-  if ((w.kitchen || 0) > 0 && (state.resources.rawMeat || 0) > 0 && (state.resources.coal || 0) > 0) {
-    const cookCap = w.kitchen * 0.24 * (1 + ((l.kitchen || 1) - 1) * 0.25) * happyMult * offlineSimSec;
-    const cooked = Math.min(state.resources.rawMeat, state.resources.coal, cookCap);
-    if (cooked > 0) {
-      state.resources.rawMeat -= cooked;
-      state.resources.coal -= cooked;
-      addGain("meals", cooked);
-    }
-  }
-
-  if ((state.soldiers || 0) > 0) {
-    const patrolPower = state.soldiers * (1 + (state.armorIndex || 0) * 0.4) * offlineSimSec;
-    addGain("wood", patrolPower * 0.14);
-    addGain("stone", patrolPower * 0.10);
-    addGain("meals", patrolPower * 0.08);
-    if ((state.day || 1) >= 2) addGain("iron", patrolPower * 0.05);
-    if ((state.day || 1) >= 4) addGain("copper", patrolPower * 0.03);
-  }
-
-  const roundedGains = {};
-  let hasAny = false;
+  let totalGained = 0;
   Object.entries(gains).forEach(([k, v]) => {
-    const whole = Math.floor(v);
-    if (whole > 0) {
-      roundedGains[k] = whole;
-      hasAny = true;
+    if (v > 0) {
+      state.resources[k] = (state.resources[k] || 0) + v;
+      totalGained += v;
     }
   });
 
-  if (!hasAny) return null;
-  return { elapsedSec: Math.floor(cappedSec), gains: roundedGains };
+  state.savedAt = Date.now();
+  return totalGained > 0 ? { elapsedSec: cappedSec, gains } : null;
 }
+async function claimUniqueUsername(rawName) {
+  const clean = String(rawName || "").trim();
+  if (clean.length < 2 || clean.length > 18) {
+    return { ok: false, error: "Username must be 2–18 characters." };
+  }
+  if (!/^[a-zA-Z0-9 _-]+$/.test(clean)) {
+    return { ok: false, error: "Use only letters, numbers, spaces, _ or -." };
+  }
 
-function persistSaveGame() {
-  if (game) {
-    game.lastSavedAt = Date.now();
-    recordRunToLeaderboard(false);
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(game)); } catch (e) {}
+  const lb = loadLeaderboardData();
+  const myId = lb.playerId || getOrCreatePlayerId();
+
+  try {
+    const checkRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/leaderboard?name=ilike.${encodeURIComponent(clean)}&select=player_id,name`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+        }
+      }
+    );
+
+    if (checkRes.ok) {
+      const existing = await checkRes.json();
+      if (Array.isArray(existing) && existing.some((row) => row.player_id !== myId)) {
+        return { ok: false, error: "That Ruler name is already claimed!" };
+      }
+    }
+
+    lb.playerId = myId;
+    lb.playerName = clean;
+    lb.nameClaimed = true;
+    saveLeaderboardData(lb);
+
+    await syncLeaderboardToCloud();
+    await syncOnlineKingdomPresence();
+    return { ok: true };
+  } catch (e) {
+    lb.playerId = myId;
+    lb.playerName = clean;
+    lb.nameClaimed = true;
+    saveLeaderboardData(lb);
+    return { ok: true };
   }
 }
 
-function canAfford(c) {
-  return c && game && Object.entries(c).every(([k, v]) => v <= 0 || (game.resources[k] || 0) >= v);
+function recordRunToLeaderboard(isGameOver = false) {
+  if (!game) return;
+  const lb = loadLeaderboardData();
+  lb.bestDays = Math.max(lb.bestDays || 1, game.day || 1);
+  lb.bestEnemies = Math.max(lb.bestEnemies || 0, game.enemiesDefeated || 0);
+  lb.bestBosses = Math.max(lb.bestBosses || 0, game.bossesDefeated || 0);
+  lb.bestPop = Math.max(lb.bestPop || 5, game.peakPop || getTotalPop());
+  saveLeaderboardData(lb);
+
+  if (isGameOver) {
+    syncLeaderboardToCloud();
+  }
 }
-function spendCost(c) {
-  if (c && game) Object.entries(c).forEach(([k, v]) => { if (v > 0) game.resources[k] -= v; });
-}
-function formatCost(c) {
-  if (!c) return "MAX";
-  const names = {
-    wood: "Wood", stone: "Stone", coal: "Coal", iron: "Iron",
-    copper: "Copper", diamond: "Diamond", uranium: "Uranium",
-    plutonium: "Plutonium", rawMeat: "Raw Meat", meals: "Meals"
+
+async function syncLeaderboardToCloud() {
+  const lb = loadLeaderboardData();
+  if (!lb.playerName || !lb.nameClaimed) return;
+
+  const myId = lb.playerId || getOrCreatePlayerId();
+  const payload = {
+    player_id: myId,
+    name: lb.playerName,
+    days: Math.max(lb.bestDays || 1, game ? game.day || 1 : 1),
+    enemies: Math.max(lb.bestEnemies || 0, game ? game.enemiesDefeated || 0 : 0),
+    bosses: Math.max(lb.bestBosses || 0, game ? game.bossesDefeated || 0 : 0),
+    pop: Math.max(lb.bestPop || 5, game ? game.peakPop || 5 : 5),
+    updated_at: new Date().toISOString()
   };
-  return Object.entries(c)
-    .filter(([, v]) => v > 0)
-    .map(([k, v]) => `${v} ${names[k] || k}`)
-    .join(", ");
+
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/leaderboard?on_conflict=player_id`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates"
+      },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {}
 }
 
-function rollMerchantTrades() {
-  const pool = [...MERCHANT_TRADES];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
+async function fetchGlobalLeaderboard(orderByCol = "days") {
+  const allowedCols = ["days", "enemies", "bosses", "pop"];
+  const col = allowedCols.includes(orderByCol) ? orderByCol : "days";
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/leaderboard?select=*&order=${col}.desc&limit=50`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+        }
+      }
+    );
+    if (!res.ok) return [];
+    const rows = await res.json();
+    return Array.isArray(rows) ? rows : [];
+  } catch (e) {
+    return [];
   }
-  return pool.slice(0, 4).map((t) => t.id);
 }
+async function syncOnlineKingdomPresence() {
+  if (!game || !game.started || game.gameOver) return;
+  const lb = loadLeaderboardData();
+  if (!lb.playerName || !lb.nameClaimed) return;
 
-const getAssignedCount = () => (game ? Object.values(game.workers).reduce((a, b) => a + b, 0) : 0);
-const getIdleCount = () => (game ? Math.max(0, game.civilians - getAssignedCount()) : 0);
-const getTotalPop = () => (game ? game.civilians + game.babies + game.soldiers : 0);
-const formatTime = (sec) => {
-  const s = Math.max(0, Math.ceil(sec));
-  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-};
+  const myId = lb.playerId || getOrCreatePlayerId();
+  const nowIso = new Date().toISOString();
 
-const getHomeCost = () => {
-  const x = Math.max(0, (game ? game.homes : 2) - 2);
-  return { wood: 45 + x * 25, stone: 25 + x * 15 };
-};
-const getShrineCost = () => {
-  const s = game ? (game.shrines || 0) : 0;
-  return { stone: 35 + s * 25, copper: 12 + s * 10 };
-};
-const getTowerCost = () => {
-  const t = game ? game.towers : 0;
-  return { wood: 55 + t * 30, stone: 45 + t * 25, iron: t >= 2 ? 15 * (t - 1) : 0 };
-};
-const getTelescopeCost = () => {
-  const lvl = game ? (game.telescopeLevel || 0) : 0;
-  return getTelescopeTierInfo(lvl + 1).cost;
-};
-const getHospitalCost = () =>
-  !game || !game.hospitalBuilt
-    ? { wood: 80, stone: 60, coal: 20 }
-    : { wood: 70 * game.hospitalLevel, stone: 60 * game.hospitalLevel, iron: 20 * game.hospitalLevel };
-const getReactorBuildCost = () => ({ stone: 140, copper: 45, diamond: 12, uranium: 4 });
-const getCampBuildCost = () => ({ wood: 65, stone: 45 });
-const getSmithBuildCost = () => ({ wood: 70, stone: 55, coal: 25 });
+  const payload = {
+    player_id: myId,
+    name: lb.playerName,
+    day: game.day || 1,
+    wall_index: game.wallIndex || 0,
+    homes: game.homes || 2,
+    towers: game.towers || 0,
+    pop: getTotalPop(),
+    soldiers: game.soldiers || 0,
+    is_night: Boolean(game.isNight),
+    updated_at: nowIso
+  };
 
-function getWallRepairCost() {
-  if (!game) return null;
-  const miss = Math.max(0, WALL_TIERS[game.wallIndex].maxHp - game.wallHp);
-  if (miss <= 0) return null;
-  if (game.wallIndex === 0) return { wood: Math.max(5, Math.ceil(miss * 0.2)) };
-  if (game.wallIndex === 1) return { stone: Math.max(5, Math.ceil(miss * 0.1)) };
-  return { iron: Math.max(2, Math.ceil(miss * 0.03)) };
-}
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/online_kingdoms?on_conflict=player_id`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates"
+      },
+      body: JSON.stringify(payload)
+    });
 
-function calculateHappiness() {
-  if (!game) return 80;
-  let score = 55;
-  const maxPop = game.homes * 4;
-  const pop = getTotalPop();
-  if (maxPop > pop) score += Math.min(15, (maxPop - pop) * 3);
-  if (game.resources.meals >= pop) score += 10;
-  else if (game.resources.meals <= 0) score -= 20;
+    const cutoff = new Date(Date.now() - 45000).toISOString();
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/online_kingdoms?updated_at=gte.${encodeURIComponent(cutoff)}&select=*`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+        }
+      }
+    );
 
-  const wallMax = WALL_TIERS[game.wallIndex].maxHp;
-  if (game.wallHp >= wallMax * 0.8) score += 8;
-  else if (game.wallHp <= 0) score -= 18;
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows)) {
+        const others = rows.filter((r) => r.player_id !== myId);
+        const currentIds = new Set();
 
-  if (game.hospitalBuilt) score += 5;
-  if (game.soldiers > 0) score += Math.min(8, game.soldiers * 2);
-  score += (game.shrines || 0) * 6;
-  if (game.relics && game.relics.moraleBanner) score += 10;
+        others.forEach((p) => {
+          currentIds.add(p.player_id);
+          if (hasInitialNeighborScan && !knownOnlinePlayerIds.has(p.player_id)) {
+            if (typeof addLog === "function") {
+              addLog(`🌍 ${p.name || "A fellow Ruler"} joined the realm! (Day ${p.day || 1})`, "good");
+            }
+          }
+        });
 
-  return Math.max(10, Math.min(100, Math.round(score)));
-}
-
-function getEfficiencyMult() {
-  if (!game) return 1;
-  const happyMult = calculateHappiness() / 100;
-  const reactorMult = (game.reactorFuelTimer || 0) > 0 ? 1.3 : 1.0;
-  return happyMult * reactorMult;
-}
-
-function getBuildingRateSummary(key) {
-  if (!game) return "";
-  if (key === "camp" && !game.campBuilt) return "Locked — Build Training Camp first";
-  if (key === "smith" && !game.smithBuilt) return "Locked — Build Blacksmith first";
-  const l = game.levels[key];
-  const m = (1 + (l - 1) * 0.25) * getEfficiencyMult();
-  if (key === "lumberjack") return `${(0.25 * m).toFixed(2)} Wood/s per worker`;
-  if (key === "mine") return `${MINE_TIERS[l - 1].name} (${(0.18 * getEfficiencyMult()).toFixed(2)} Stone, ${(0.20 * getEfficiencyMult()).toFixed(2)} Coal/s)`;
-  if (key === "butcher") return `${(0.22 * m).toFixed(2)} Raw Meat/s per worker`;
-  if (key === "kitchen") return `1 Meat + 1 Coal → 1 Meal (${(0.24 * m).toFixed(2)}/s)`;
-  if (key === "camp") return `Trains Soldier every ${Math.max(8, Math.round((22 - (l - 1) * 3) / Math.max(0.2, getEfficiencyMult())))}s`;
-  if (key === "smith") return `Armor Forge (+${(l - 1) * 15}% Soldier DPS & Wall Repair)`;
-  return "";
+        knownOnlinePlayerIds = currentIds;
+        hasInitialNeighborScan = true;
+        onlineNeighbors = others;
+      }
+    }
+  } catch (e) {}
 }
