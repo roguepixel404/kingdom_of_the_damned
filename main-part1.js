@@ -1,4 +1,4 @@
-// main-part1.js - Audio (themesong.mp3 + fixed start), Settings, Speed Controls, Merchant & Camp Raids
+// main-part1.js - Audio (themesong.mp3 + song1..song10 rotation), Settings, Speed Controls, Merchant & Camp Raids
 let _sharedAudioCtx = null;
 function _getAudioCtx() {
   if (!_sharedAudioCtx) {
@@ -93,6 +93,20 @@ window.showScreen = function (id) {
 };
 
 // AUDIO & CONTINUOUS PLAYBACK STATE
+const IN_GAME_SONGS = [
+  "song1.mp3",
+  "song2.mp3",
+  "song3.mp3",
+  "song4.mp3",
+  "song5.mp3",
+  "song6.mp3",
+  "song7.mp3",
+  "song8.mp3",
+  "song9.mp3",
+  "song10.mp3"
+];
+window.IN_GAME_SONGS = IN_GAME_SONGS;
+
 const MUSIC_STORE_KEY = typeof MUSIC_STATE_KEY !== "undefined" ? MUSIC_STATE_KEY : "kotd_music_pos_v1";
 const themeAudio = document.getElementById("theme-song");
 const playlistAudio = document.getElementById("game-playlist");
@@ -150,12 +164,15 @@ function resumeDayTrack() {
   if (nightAudio) { saveMusicState(); nightAudio.pause(); }
   if (!playlistAudio) return;
 
-  const songs = typeof IN_GAME_SONGS !== "undefined" ? IN_GAME_SONGS : ["song1.mp3"];
+  const songs = Array.isArray(window.IN_GAME_SONGS) && window.IN_GAME_SONGS.length > 0
+    ? window.IN_GAME_SONGS
+    : IN_GAME_SONGS;
   const idx = ((musicState.songIndex % songs.length) + songs.length) % songs.length;
   const targetFile = songs[idx];
   const resumeSec = Math.max(0, Number(musicState.dayTime) || 0);
   const isNewSrc = !playlistAudio.src.endsWith(targetFile);
 
+  playlistAudio.loop = false;
   if (isNewSrc) {
     playlistAudio.src = targetFile;
     playlistAudio.load();
@@ -193,9 +210,12 @@ function startInGameMusic() {
   if (game && game.isNight) resumeNightTrack();
   else resumeDayTrack();
 }
+
 if (playlistAudio) {
   playlistAudio.addEventListener("ended", () => {
-    const songs = typeof IN_GAME_SONGS !== "undefined" ? IN_GAME_SONGS : ["song1.mp3"];
+    const songs = Array.isArray(window.IN_GAME_SONGS) && window.IN_GAME_SONGS.length > 0
+      ? window.IN_GAME_SONGS
+      : IN_GAME_SONGS;
     musicState.songIndex = (musicState.songIndex + 1) % songs.length;
     musicState.dayTime = 0;
     saveMusicState();
@@ -203,7 +223,9 @@ if (playlistAudio) {
     if (game && !game.isNight && playScreen && playScreen.classList.contains("active")) resumeDayTrack();
   });
   playlistAudio.addEventListener("error", () => {
-    const songs = typeof IN_GAME_SONGS !== "undefined" ? IN_GAME_SONGS : ["song1.mp3"];
+    const songs = Array.isArray(window.IN_GAME_SONGS) && window.IN_GAME_SONGS.length > 0
+      ? window.IN_GAME_SONGS
+      : IN_GAME_SONGS;
     const playScreen = document.getElementById("screen-play");
     if (game && !game.isNight && playScreen && playScreen.classList.contains("active")) {
       musicState.songIndex = (musicState.songIndex + 1) % songs.length;
