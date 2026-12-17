@@ -1,5 +1,5 @@
 // ============================================================================
-// main-part2b.js - Core Game Loop, Day 5/10/15/20 Merchant, Login/Register & Realm Chat
+// main-part2b.js - Core Game Loop, Physical Wall Siege, Watchtower Arrows & Realm Chat
 // ============================================================================
 
 let lastFrameTime = performance.now();
@@ -122,6 +122,7 @@ function updateSimulation(dt) {
       game.isNight = false;
       game.phaseTimer = typeof DAY_DURATION !== "undefined" ? DAY_DURATION : 600;
       game.day += 1;
+      game.towerArrows = [];
       if (typeof addLog === "function") {
         addLog(`Dawn breaks! Day ${game.day} begins.`, "good");
       }
@@ -132,6 +133,7 @@ function updateSimulation(dt) {
     }
   }
 
+  updateTowerArrows(dt);
   updateEconomyAndSpoilage(dt);
   updatePopulationAndCamps(dt);
 
@@ -270,57 +272,208 @@ function updatePopulationAndCamps(dt) {
   }
 }
 
+// ============================================================================
+// PHYSICAL ZOMBIE WALL SIEGE & WATCHTOWER ARROW VOLLEYS
+// ============================================================================
+
+const KINGDOM_CENTER_X = 400;
+const KINGDOM_CENTER_Y = 300;
+const WALL_RADIUS = 175;
+
+function getWatchtowerPositions() {
+  const count = Math.max(0, Number(game && game.towers) || 0);
+  const towers = [];
+  const towerRingR = WALL_RADIUS - 16;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / Math.max(1, count)) * Math.PI * 2 - Math.PI / 4;
+    towers.push({
+      index: i,
+      x: KINGDOM_CENTER_X + Math.cos(angle) * towerRingR,
+      y: KINGDOM_CENTER_Y + Math.sin(angle) * towerRingR
+    });
+  }
+  return towers;
+}
+
 function startNightWave() {
   const count = Math.floor(2 + game.day * 1.6);
   const baseHp = 12 + Math.pow(game.day, 1.35) * 6;
   const baseDmg = 1.2 + Math.pow(game.day, 1.2) * 0.6;
 
   game.enemies = [];
+  game.towerArrows = [];
+  game.towerFireTimers = [];
+
   for (let i = 0; i < count; i++) {
     const isBoss = game.day % 5 === 0 && i === 0;
     const hp = Math.round(isBoss ? baseHp * 3.5 : baseHp);
     const dmg = Number((isBoss ? baseDmg * 2.2 : baseDmg).toFixed(1));
+    const angle = Math.random() * Math.PI * 2;
+    const spawnDist = WALL_RADIUS + 260 + Math.random() * 140;
     game.enemies.push({
-      id: i,
+      id: `z_${Date.now()}_${i}`,
       hp,
       maxHp: hp,
       dmg,
-      isBoss
+      isBoss,
+      angle,
+      dist: spawnDist,
+      x: KINGDOM_CENTER_X + Math.cos(angle) * spawnDist,
+      y: KINGDOM_CENTER_Y + Math.sin(angle) * spawnDist,
+      speed: isBoss ? 22 : 30 + Math.random() * 10,
+      atWall: false,
+      attackSwing: Math.random() * Math.PI * 2
     });
   }
   if (typeof playZombieGroanSfx === "function") playZombieGroanSfx();
   if (typeof addLog === "function") {
-    addLog(`Night falls! ${count} undead approach the perimeter wall!`, "bad");
+    addLog(`Night falls! ${count} undead are marching toward your wall!`, "bad");
   }
 }
 
 function updateNightCombat(dt) {
   if (!game.enemies || game.enemies.length === 0) return;
 
-  const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
-  const soldierDps = (game.soldiers || 0) * stats.dmg;
-  const relicMult = game.relics && game.relics.turretCore ? 1.5 : 1.0;
-  const towerDps = (game.towers || 0) * 16 * relicMult;
-  const totalDps = (soldierDps + towerDps + 2) * dt;
+  // 1. Move every zombie inward until it physically reaches the perimeter wall
+  const stopRadius = WALL_RADIUS + 12;
+  let zombiesAtWall = 0;
 
-  const target = game.enemies[0];
-  target.hp -= totalDps;
-  if (target.hp <= 0) {
-    game.enemies.shift();
-    game.enemiesDefeated = (game.enemiesDefeated || 0) + 1;
-    if (target.isBoss) {
-      game.bossesDefeated = (game.bossesDefeated || 0) + 1;
+  for (const e of game.enemies) {
+    if (typeof e.angle !== "number") {
+      e.angle = Math.random() * Math.PI * 2;
+      e.dist = WALL_RADIUS + 240;
+      e.speed = e.isBoss ? 22 : 32;
+    }
+    if (e.dist > stopRadius) {
+      e.dist = Math.max(stopRadius, e.dist - (e.speed || 32) * dt);
+      e.atWall = e.dist <= stopRadius + 1;
+    } else {
+      e.atWall = true;
+    }
+    e.x = KINGDOM_CENTER_X + Math.cos(e.angle) * e.dist;
+    e.y = KINGDOM_CENTER_Y + Math.sin(e.angle) * e.dist;
+    if (e.atWall) {
+      zombiesAtWall += 1;
+      e.attackSwing = (e.attackSwing || 0) + dt * 6;
     }
   }
 
+  // 2. Watchtowers actively shoot flying arrows at enemies within range
+  const towerPositions = getWatchtowerPositions();
+  if (towerPositions.length > 0) {
+    if (!Array.isArray(game.towerFireTimers)) game.towerFireTimers = [];
+    if (!Array.isArray(game.towerArrows)) game.towerArrows = [];
+
+    const relicMult = game.relics && game.relics.turretCore ? 1.5 : 1.0;
+    const arrowDamage = 18 * relicMult;
+    const fireInterval = 1.05;
+    const maxRange = 460;
+
+    towerPositions.forEach((tw, idx) => {
+      game.towerFireTimers[idx] = (game.towerFireTimers[idx] || idx * 0.25) - dt;
+      if (game.towerFireTimers[idx] <= 0) {
+        // Find closest enemy to this watchtower
+        let bestTarget = null;
+        let bestDist = maxRange;
+        for (const e of game.enemies) {
+          const d = Math.hypot(e.x - tw.x, e.y - tw.y);
+          if (d <= bestDist) {
+            bestDist = d;
+            bestTarget = e;
+          }
+        }
+        if (bestTarget) {
+          game.towerFireTimers[idx] = fireInterval;
+          game.towerArrows.push({
+            x: tw.x,
+            y: tw.y - 14,
+            startX: tw.x,
+            startY: tw.y - 14,
+            targetId: bestTarget.id,
+            targetX: bestTarget.x,
+            targetY: bestTarget.y,
+            speed: 440,
+            dmg: arrowDamage,
+            arc: Math.min(36, bestDist * 0.12),
+            progress: 0,
+            totalDist: Math.max(10, bestDist)
+          });
+        } else {
+          game.towerFireTimers[idx] = 0.25;
+        }
+      }
+    });
+  }
+
+  // 3. Soldiers fight zombies that have reached the wall perimeter
+  if (zombiesAtWall > 0 && (game.soldiers || 0) > 0) {
+    const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
+    const soldierDps = game.soldiers * stats.dmg * dt;
+    const target = game.enemies.find((e) => e.atWall) || game.enemies[0];
+    if (target) {
+      target.hp -= soldierDps;
+    }
+  }
+
+  // 4. Clean up slain enemies
+  for (let i = game.enemies.length - 1; i >= 0; i--) {
+    if (game.enemies[i].hp <= 0) {
+      const dead = game.enemies.splice(i, 1)[0];
+      game.enemiesDefeated = (game.enemiesDefeated || 0) + 1;
+      if (dead.isBoss) {
+        game.bossesDefeated = (game.bossesDefeated || 0) + 1;
+      }
+    }
+  }
+
+  // 5. Only zombies that actually reached the wall deal damage to the wall!
   let hordeDmg = 0;
   for (const e of game.enemies) {
-    hordeDmg += e.dmg * dt * 0.28;
+    if (e.atWall) {
+      hordeDmg += e.dmg * dt * 0.32;
+    }
   }
-  game.wallHp = Math.max(0, (game.wallHp || 100) - hordeDmg);
+  if (hordeDmg > 0) {
+    game.wallHp = Math.max(0, (game.wallHp || 100) - hordeDmg);
+  }
 
   if (game.wallHp <= 0) {
     triggerKingdomFallen();
+  }
+}
+
+function updateTowerArrows(dt) {
+  if (!Array.isArray(game.towerArrows) || game.towerArrows.length === 0) return;
+
+  for (let i = game.towerArrows.length - 1; i >= 0; i--) {
+    const a = game.towerArrows[i];
+    const liveTarget = Array.isArray(game.enemies) ? game.enemies.find((e) => e.id === a.targetId) : null;
+    if (liveTarget) {
+      a.targetX = liveTarget.x;
+      a.targetY = liveTarget.y;
+    }
+
+    const step = (a.speed * dt) / Math.max(12, a.totalDist);
+    a.progress += step;
+
+    const t = Math.min(1, a.progress);
+    const linearX = a.startX + (a.targetX - a.startX) * t;
+    const linearY = a.startY + (a.targetY - a.startY) * t;
+    const heightOffset = Math.sin(t * Math.PI) * (a.arc || 18);
+
+    a.prevX = a.x;
+    a.prevY = a.y;
+    a.x = linearX;
+    a.y = linearY - heightOffset;
+    a.angle = Math.atan2(a.y - a.prevY, a.x - a.prevX);
+
+    if (a.progress >= 1) {
+      if (liveTarget) {
+        liveTarget.hp -= a.dmg || 18;
+        liveTarget.hitFlash = 0.18;
+      }
+      game.towerArrows.splice(i, 1);
+    }
   }
 }
 
@@ -778,7 +931,6 @@ function appendRealmChatRow(row, bypassSessionFilter = false) {
     }
     if (renderedChatIds.has(numId)) return;
 
-    // Auto-wipe behavior: ignore messages sent before you joined/rejoined the realm
     if (!bypassSessionFilter && row.created_at) {
       const msgTime = new Date(row.created_at).getTime();
       if (!Number.isNaN(msgTime) && msgTime < chatSessionStartMs - 1500) {
