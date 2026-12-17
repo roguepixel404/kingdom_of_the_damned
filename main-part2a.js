@@ -129,17 +129,22 @@ function updateTopHUD() {
   const dayNum = document.getElementById("hud-day");
   const timerEl = document.getElementById("hud-timer");
   const bossWarn = document.getElementById("hud-boss-warning");
+  const skipNightBtn = document.getElementById("btn-skip-night");
 
   if (dayNum) dayNum.textContent = `Day ${game.day}`;
   if (game.isNight) {
     if (phaseIcon) phaseIcon.textContent = "🌙";
     if (phaseText) phaseText.textContent = "NIGHT HORDE";
     const leftCount = Array.isArray(game.enemies) ? game.enemies.length : 0;
-    if (timerEl) timerEl.textContent = `${leftCount} Left`;
+    if (timerEl) timerEl.textContent = leftCount > 0 ? `${leftCount} Left` : formatTimeLeft(game.phaseTimer);
+    if (skipNightBtn) {
+      skipNightBtn.classList.toggle("hidden", leftCount > 0);
+    }
   } else {
     if (phaseIcon) phaseIcon.textContent = "☀️";
     if (phaseText) phaseText.textContent = "DAYLIGHT";
     if (timerEl) timerEl.textContent = formatTimeLeft(game.phaseTimer);
+    if (skipNightBtn) skipNightBtn.classList.add("hidden");
   }
 
   if (bossWarn) {
@@ -155,14 +160,14 @@ function buildRightSidebarDOM() {
   const container = document.getElementById("workstations-list");
   if (!container || !game) return;
 
-  const stations = [
+  const stations = new Array(
     { key: "lumberjack", icon: "🪓", name: "Lumberjack Hut" },
     { key: "mine", icon: "⛏️", name: "Deep Quarry Mine" },
     { key: "butcher", icon: "🥩", name: "Butcher Block" },
     { key: "kitchen", icon: "🍲", name: "Royal Kitchen" },
     { key: "camp", icon: "⚔️", name: "Training Camp" },
     { key: "smith", icon: "🔨", name: "Blacksmith Forge" }
-  ];
+  );
 
   const idleBanner = document.getElementById("idle-workers-count");
   if (idleBanner) idleBanner.textContent = getIdleWorkers();
@@ -254,7 +259,7 @@ function buildLeftSidebarDOM() {
   const armorTier = ARMOR_TIERS[game.armorIndex] || ARMOR_TIERS[0];
   const nextArmor = ARMOR_TIERS[game.armorIndex + 1];
 
-  const items = [
+  const items = new Array(
     {
       title: `🏠 Build Timber Home (${game.homes})`,
       desc: `+4 Max Population capacity & boosts Kingdom Happiness.`,
@@ -392,7 +397,7 @@ function buildLeftSidebarDOM() {
     },
     {
       title: game.hospitalBuilt ? `🏥 Field Hospital (Lv.${game.hospitalLevel})` : `🏥 Build Field Hospital`,
-      desc: `Boosts Kingdom Happiness & civilian survival.`,
+      desc: `Unlocks villager births (+25% birth speed per level) & boosts Happiness.`,
       cost: getHospitalCost(),
       btnText: game.hospitalBuilt ? "Upgrade Hospital" : "Construct",
       onClick: () => {
@@ -401,7 +406,7 @@ function buildLeftSidebarDOM() {
         spendCost(c);
         if (!game.hospitalBuilt) {
           game.hospitalBuilt = true;
-          addLog("Field Hospital constructed!", "good");
+          addLog("Field Hospital constructed! Villagers can now start families.", "good");
         } else {
           game.hospitalLevel += 1;
           addLog(`Field Hospital upgraded to Lv.${game.hospitalLevel}!`, "good");
@@ -423,7 +428,7 @@ function buildLeftSidebarDOM() {
         addLog("Nuclear Reactor online! +30% kingdom efficiency!", "good");
       }
     }
-  ];
+  );
 
   container.innerHTML = "";
   items.forEach((item) => {
@@ -464,7 +469,7 @@ function buildLeftSidebarDOM() {
 // ANIMATED CAMP RAIDS & LOOT POPUP
 // ==========================================
 function startAnimatedCampRaid() {
-  const camp = (game.abandonedCamps || []).find((c) => c.id === selectedCampId);
+  const camp = (game.abandonedCamps || new Array()).find((c) => c.id === selectedCampId);
   const modal = document.getElementById("modal-camp");
   if (modal) modal.classList.add("hidden");
 
@@ -490,14 +495,14 @@ function tickActiveCampRaid(dt) {
   const raid = game.activeRaid;
   if (!raid) return;
 
-  const camp = (game.abandonedCamps || []).find((c) => c.id === raid.campId);
+  const camp = (game.abandonedCamps || new Array()).find((c) => c.id === raid.campId);
   if (!camp || camp.cleared) {
     game.activeRaid = null;
     return;
   }
 
   if (game.soldiers <= 0) {
-    addLog(`💀 Your raid party at " + camp+name + " was wiped out!`, "bad");
+    addLog("Your raid party at " + camp.name + " was wiped out!", "bad");
     game.activeRaid = null;
     return;
   }

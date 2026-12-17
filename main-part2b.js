@@ -173,7 +173,6 @@ function updatePopulationAndCamps(dt) {
     }
   }
 
-  // Births require Field Hospital, housing & food available (+25% speed per Hospital level)
   if (game.hospitalBuilt && !game.isNight && game.civilians >= 2 && pop < getMaxPop() && (game.resources.meals || 0) >= 8) {
     const reproSpeed = 1 + ((game.hospitalLevel || 1) - 1) * 0.25;
     game.reproTimer = (game.reproTimer || 0) + dt * reproSpeed;
@@ -265,6 +264,15 @@ function updateNightCombat(dt) {
     triggerKingdomFallen();
   }
 }
+
+window.skipRemainingNight = function () {
+  if (!game || !game.isNight) return;
+  if (Array.isArray(game.enemies) && game.enemies.length > 0) return;
+  if (typeof playClickSfx === "function") playClickSfx();
+  game.phaseTimer = 0;
+  const skipBtn = document.getElementById("btn-skip-night");
+  if (skipBtn) skipBtn.classList.add("hidden");
+};
 
 function triggerKingdomFallen() {
   if (game.gameOver) return;
