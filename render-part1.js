@@ -148,6 +148,7 @@ function spawnParticles(x, y, color, count = 6) {
     });
   }
 }
+
 function getHomePosForIndex(i, wb) {
   const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
   const row = Math.floor(i / cols);
@@ -335,6 +336,7 @@ window.draw16BitHouse = function(context, x, y, index = 0) {
 
   context.restore();
 };
+
 window.draw16BitShrine = function(context, x, y) {
   context.save();
   context.translate(Math.round(x), Math.round(y));
@@ -467,10 +469,28 @@ window.draw16BitSupport = function(context, key, x, y, w, h, active = false) {
     pxRect(context, w / 2 - 7, 7, 14, 12, glow);
     if (active) pxRect(context, w / 2 - 4, 9, 8, 8, "#ecfeff");
   } else if (key === "telescope") {
-    pxRect(context, 8, 12, w - 16, 12, "#312e81");
-    pxRect(context, 14, 5, w - 28, 8, "#4338ca");
-    pxRect(context, w / 2 - 2, 2, 16, 5, "#fbbf24");
-    pxRect(context, w / 2 + 12, 1, 4, 7, "#38bdf8");
+    const cx = Math.floor(w / 2);
+
+    // Stone observatory base & wooden tripod legs
+    pxRect(context, cx - 18, 18, 36, 4, "#475569");
+    pxRect(context, cx - 12, 14, 3, 5, "#78350f");
+    pxRect(context, cx + 9, 14, 3, 5, "#78350f");
+    pxRect(context, cx - 1, 13, 3, 6, "#92400e");
+
+    // Pivot yoke
+    pxRect(context, cx - 3, 10, 6, 4, "#b45309");
+
+    // Slanted 16-bit brass telescope tube pointing up-right
+    pxRect(context, cx - 12, 11, 6, 3, "#92400e");
+    pxRect(context, cx - 7, 9, 7, 4, "#d97706");
+    pxRect(context, cx - 1, 7, 8, 5, "#f59e0b");
+    pxRect(context, cx + 6, 5, 8, 6, "#fbbf24");
+    pxRect(context, cx + 3, 6, 2, 6, "#fef08a");
+
+    // Large glowing glass objective lens at the tip
+    pxRect(context, cx + 14, 5, 3, 6, "#0284c7");
+    pxRect(context, cx + 15, 6, 2, 4, "#38bdf8");
+    pxRect(context, cx + 15, 6, 1, 2, "#e0f2fe");
   }
 
   context.restore();
@@ -613,9 +633,9 @@ window.drawUnitSprite = function(context, type, frame, x, y, scale = 1, dir = 1)
   } else if (type.startsWith("soldier")) {
     pxRect(context, -6, -3 + bob, 3, 6, trim);
     pxRect(context, 5, -9 + bob, 2, 10, "#f8fafc");
-pxRect(context, 4, -1 + bob, 4, 1, "#fbbf24");
-} else if (type === "zombie" || type === "boss") {
-pxRect(context, 3, -3 + bob, 5, 2, skin);
-}
-context.restore();
+    pxRect(context, 4, -1 + bob, 4, 1, "#fbbf24");
+  } else if (type === "zombie" || type === "boss") {
+    pxRect(context, 3, -3 + bob, 5, 2, skin);
+  }
+  context.restore();
 };
