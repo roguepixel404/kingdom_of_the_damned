@@ -1,5 +1,5 @@
 // ============================================================================
-// main-part2b.js - Core Game Loop, Login/Account Gate, Realm Chat (/) & Routing
+// main-part2b.js - Core Game Loop, Day 5/10/15/20 Merchant, Login/Register & Realm Chat
 // ============================================================================
 
 let lastFrameTime = performance.now();
@@ -7,9 +7,11 @@ let uiSyncTimer = 0;
 let autoSaveTimer = 0;
 let leaderboardSyncTimer = 0;
 let neighborSyncTimer = 0;
-let chatSyncTimer = 0;
+let chatPollTimer = 0;
 let realmChatOpen = false;
-let realmChatFadeTimer = 0;
+let realmChatHideTimer = 0;
+let isSendingChat = false;
+const renderedChatIds = new Set();
 
 function gameLoop(now) {
   const rawDt = (now - lastFrameTime) / 1000;
@@ -59,19 +61,18 @@ function gameLoop(now) {
     }
   }
 
-  chatSyncTimer += dt;
-  if (chatSyncTimer >= 3.5) {
-    chatSyncTimer = 0;
-    if (game && game.started && typeof pollRealmChat === "function") {
-      pollRealmChat();
+  if (game && game.started) {
+    chatPollTimer += dt;
+    if (chatPollTimer >= 3.5) {
+      chatPollTimer = 0;
+      pollRealmChatMessages();
     }
-  }
-
-  if (!realmChatOpen && realmChatFadeTimer > 0) {
-    realmChatFadeTimer = Math.max(0, realmChatFadeTimer - dt);
-    if (realmChatFadeTimer === 0) {
-      const box = document.getElementById("realm-chat-box");
-      if (box) box.classList.add("chat-faded");
+    if (!realmChatOpen && realmChatHideTimer > 0) {
+      realmChatHideTimer = Math.max(0, realmChatHideTimer - dt);
+      if (realmChatHideTimer === 0) {
+        const box = document.getElementById("realm-chat-box");
+        if (box) box.classList.add("chat-faded");
+      }
     }
   }
 
@@ -82,7 +83,6 @@ function updateSimulation(dt) {
   game.time = (game.time || 0) + dt;
   game.happiness = typeof calculateHappiness === "function" ? calculateHappiness() : 80;
 
-  // Wandering Merchant visits all day on Day 5, Day 10, Day 15, Day 20, etc.
   if (!game.isNight && game.day >= 5 && game.day % 5 === 0) {
     if (game.merchantLastDay !== game.day) {
       game.merchantLastDay = game.day;
@@ -357,316 +357,55 @@ function triggerKingdomFallen() {
 }
 
 // ============================================================================
-// LOGIN / SIGN-UP MODAL (RULER NAME + PASSWORD)
+// LOGIN / REGISTER MODAL & ACCOUNT UI
 // ============================================================================
 
-function ensureLoginModalUI() {
-  let modal = document.getElementById("modal-claim-name");
-  if (!modal) {
-    modal = document.createElement("div");
-    modal.id = "modal-claim-name";
-    modal.className = "modal-overlay hidden";
-    document.body.appendChild(modal);
-  }
-
-  modal.innerHTML = `
-    <div class="modal-box" style="max-width:410px;">
-      <h3 style="color:#e6c15c;font-size:1.25rem;text-align:center;">👑 Ruler Login & Sign Up</h3>
-      <p style="font-size:0.84rem;color:#cfc4c8;text-align:center;line-height:1.4;">
-        Enter your Ruler name and password to log in or register a new kingdom account.
-      </p>
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <label style="font-size:0.78rem;color:#d4af37;font-weight:700;">RULER NAME</label>
-        <input id="input-claim-name" class="lb-input" style="width:100%;padding:9px 11px;" type="text" maxlength="18" placeholder="Enter Ruler name..." autocomplete="username" />
-        <label style="font-size:0.78rem;color:#d4af37;font-weight:700;margin-top:4px;">PASSWORD</label>
-        <input id="input-claim-password" class="lb-input" style="width:100%;padding:9px 11px;" type="password" placeholder="Enter password (any length)..." autocomplete="current-password" />
-      </div>
-      <div id="claim-error-msg" style="font-size:0.8rem;color:#ff8a80;min-height:18px;text-align:center;"></div>
-      <div style="display:flex;gap:10px;justify-content:flex-end;">
-        <button id="btn-claim-cancel" class="btn-gothic" style="padding:9px 14px;font-size:0.88rem;">Cancel</button>
-        <button id="btn-claim-submit" class="btn-gothic" style="padding:9px 16px;font-size:0.88rem;border-color:#ffd54f;color:#ffe082;">✔ Login / Register</button>
-      </div>
-    </div>
-  `;
-
-  const nameInput = document.getElementById("input-claim-name");
-  const passInput = document.getElementById("input-claim-password");
-  const submitBtn = document.getElementById("btn-claim-submit");
-  const cancelBtn = document.getElementById("btn-claim-cancel");
-  const errEl = document.getElementById("claim-error-msg");
-
-  const handleSubmit = async () => {
-    const rawName = nameInput ? nameInput.value.trim() : "";
-    const rawPass = passInput ? passInput.value : "";
-
-    if (!rawName || rawName.length < 2) {
-      if (errEl) errEl.textContent = "Ruler name must be at least 2 characters.";
-      return;
-    }
-
-    submitBtn.disabled = true;
-    if (errEl) {
-      errEl.style.color = "#ffe082";
-      errEl.textContent = "Signing in...";
-    }
-
-    const res = await loginOrRegisterRuler(rawName, rawPass);
-    submitBtn.disabled = false;
-
-    if (!res.ok) {
-      if (errEl) {
-        errEl.style.color = "#ff8a80";
-        errEl.textContent = res.error || "Login failed.";
-      }
-      return;
-    }
-
-    if (errEl) errEl.textContent = "";
-    modal.classList.add("hidden");
-    refreshMainMenuButtons();
-
-    if (typeof addLog === "function" && game && game.started) {
-      addLog(
-        res.mode === "login"
-          ? `👑 Welcome back, Ruler ${rawName}!`
-          : `👑 Registered new Ruler account: ${rawName}!`,
-        "good"
-      );
-    }
-
-    if (window._afterLoginAction === "leaderboard") {
-      window._afterLoginAction = null;
-      showScreen("screen-leaderboard");
-      renderLeaderboardScreen("days");
-    } else if (window._afterLoginAction === "chat") {
-      window._afterLoginAction = null;
-      openRealmChat();
-    }
-  };
-
-  if (submitBtn) submitBtn.addEventListener("click", handleSubmit);
-  if (cancelBtn) cancelBtn.addEventListener("click", () => modal.classList.add("hidden"));
-  [nameInput, passInput].forEach((inp) => {
-    if (inp) {
-      inp.addEventListener("keydown", (e) => {
-        e.stopPropagation();
-        if (e.key === "Enter") handleSubmit();
-        if (e.key === "Escape") modal.classList.add("hidden");
-      });
-    }
-  });
-}
-
-function openRulerLoginModal(afterAction = null) {
-  window._afterLoginAction = afterAction;
-  ensureLoginModalUI();
+function upgradeAuthModalToLogin() {
   const modal = document.getElementById("modal-claim-name");
+  if (!modal || modal.dataset.loginUpgraded === "1") return;
+  modal.dataset.loginUpgraded = "1";
+
+  const titleEl = modal.querySelector("h2, h3");
+  if (titleEl) titleEl.textContent = "👑 Ruler Login & Sign Up";
+
+  const descEl = modal.querySelector("p");
+  if (descEl) {
+    descEl.textContent = "Enter your Ruler name and password to log in or register a new kingdom account.";
+  }
+
+  const nameInput = document.getElementById("input-claim-name");
+  if (nameInput && !document.getElementById("input-claim-password")) {
+    const wrap = document.createElement("div");
+    wrap.style.marginTop = "10px";
+    wrap.style.textAlign = "left";
+    wrap.innerHTML = `
+      <label for="input-claim-password" style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:4px;">PASSWORD</label>
+      <input id="input-claim-password" type="password" placeholder="Enter any password..." autocomplete="current-password"
+        style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:14px;" />
+    `;
+    nameInput.insertAdjacentElement("afterend", wrap);
+  }
+
+  const submitBtn = document.getElementById("btn-claim-submit");
+  if (submitBtn) submitBtn.textContent = "✔ Login / Register";
+}
+
+function openRulerAuthModal(statusHint = "") {
+  upgradeAuthModalToLogin();
+  const gateModal = document.getElementById("modal-claim-name");
+  const errEl = document.getElementById("claim-error-msg");
   const nameInput = document.getElementById("input-claim-name");
   const passInput = document.getElementById("input-claim-password");
-  const errEl = document.getElementById("claim-error-msg");
-  if (errEl) errEl.textContent = "";
+
+  if (errEl) {
+    errEl.style.color = statusHint ? "#fbbf24" : "#f87171";
+    errEl.textContent = statusHint || "";
+  }
   if (passInput) passInput.value = "";
-  if (modal) modal.classList.remove("hidden");
-  if (nameInput) {
-    nameInput.value = "";
-    setTimeout(() => nameInput.focus(), 30);
+  if (gateModal) {
+    gateModal.classList.remove("hidden");
+    if (nameInput) setTimeout(() => nameInput.focus(), 50);
   }
-}
-
-// ============================================================================
-// REALM CHAT UI & KEYBOARD CONTROLS (PRESS "/" TO CHAT - LOGGED-IN RULERS ONLY)
-// ============================================================================
-
-function injectRealmChatUI() {
-  if (document.getElementById("realm-chat-box")) return;
-
-  const style = document.createElement("style");
-  style.textContent = `
-    #realm-chat-box {
-      position: fixed;
-      left: 282px;
-      bottom: 14px;
-      width: min(360px, calc(100vw - 564px));
-      min-width: 240px;
-      z-index: 35;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-family: inherit;
-      transition: opacity 0.35s ease;
-    }
-    #realm-chat-box.chat-faded #realm-chat-messages {
-      opacity: 0.45;
-    }
-    #realm-chat-messages {
-      max-height: 150px;
-      overflow-y: auto;
-      background: rgba(13, 10, 18, 0.78);
-      border: 1px solid rgba(107, 83, 53, 0.65);
-      border-radius: 6px;
-      padding: 6px 9px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 0.78rem;
-      color: #ede6e3;
-      pointer-events: auto;
-    }
-    .chat-line { line-height: 1.3; word-break: break-word; }
-    .chat-sender { font-weight: 700; color: #ffd54f; }
-    .chat-sender.chat-me { color: #81c784; }
-    .chat-sys { color: #ff9c9c; font-style: italic; }
-    .chat-hint {
-      font-size: 0.72rem;
-      color: rgba(230, 193, 92, 0.85);
-      text-shadow: 0 1px 3px #000;
-      pointer-events: none;
-    }
-    #realm-chat-input-wrap {
-      display: flex;
-      gap: 6px;
-    }
-    #realm-chat-input {
-      flex: 1;
-      background: rgba(18, 13, 24, 0.96);
-      border: 1.5px solid #e6c15c;
-      color: #fff;
-      padding: 6px 10px;
-      border-radius: 5px;
-      font-size: 0.82rem;
-      user-select: text;
-    }
-    #realm-chat-input:focus { outline: none; }
-  `;
-  document.head.appendChild(style);
-
-  const box = document.createElement("div");
-  box.id = "realm-chat-box";
-  box.className = "hidden chat-faded";
-  box.innerHTML = `
-    <div id="realm-chat-messages"></div>
-    <div id="realm-chat-hint" class="chat-hint">Press <strong>/</strong> to chat with online Rulers</div>
-    <div id="realm-chat-input-wrap" class="hidden">
-      <input id="realm-chat-input" type="text" maxlength="140" placeholder="Say something to the realm... (Enter to send, Esc to close)" />
-    </div>
-  `;
-  document.body.appendChild(box);
-
-  const input = document.getElementById("realm-chat-input");
-  if (input) {
-    input.addEventListener("keydown", async (e) => {
-      e.stopPropagation();
-      if (e.key === "Escape") {
-        closeRealmChat();
-        return;
-      }
-      if (e.key === "Enter") {
-        const text = input.value.trim();
-        input.value = "";
-        closeRealmChat();
-        if (!text) return;
-
-        const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { nameClaimed: false };
-        if (!lb.nameClaimed || !lb.playerName) {
-          openRulerLoginModal("chat");
-          return;
-        }
-
-        if (typeof sendRealmChatMessage === "function") {
-          const res = await sendRealmChatMessage(text);
-          if (!res.ok) {
-            appendRealmChatLine("System", res.error || "Message failed.", true);
-          } else {
-            await pollRealmChat();
-          }
-        }
-      }
-    });
-  }
-}
-
-function appendRealmChatLine(sender, text, isSystem = false) {
-  const list = document.getElementById("realm-chat-messages");
-  if (!list) return;
-  const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "" };
-  const isMe = !isSystem && lb.playerName && sender.toLowerCase() === lb.playerName.toLowerCase();
-
-  const row = document.createElement("div");
-  row.className = isSystem ? "chat-line chat-sys" : "chat-line";
-  if (isSystem) {
-    row.textContent = text;
-  } else {
-    const nameSpan = document.createElement("span");
-    nameSpan.className = isMe ? "chat-sender chat-me" : "chat-sender";
-    nameSpan.textContent = `${sender}: `;
-    row.appendChild(nameSpan);
-    row.appendChild(document.createTextNode(text));
-  }
-  list.appendChild(row);
-  while (list.children.length > 30) {
-    list.removeChild(list.firstChild);
-  }
-  list.scrollTop = list.scrollHeight;
-
-  const box = document.getElementById("realm-chat-box");
-  if (box) box.classList.remove("chat-faded");
-  realmChatFadeTimer = 8;
-}
-
-async function pollRealmChat() {
-  if (typeof fetchRecentRealmChat !== "function") return;
-  const rows = await fetchRecentRealmChat(window.lastChatMessageId || 0);
-  if (!rows || rows.length === 0) return;
-
-  rows.forEach((r) => {
-    if (r.id && r.id > (window.lastChatMessageId || 0)) {
-      window.lastChatMessageId = r.id;
-    }
-    appendRealmChatLine(r.sender_name || "Ruler", r.message || "", false);
-  });
-}
-
-function openRealmChat() {
-  const playScreen = document.getElementById("screen-play");
-  if (!playScreen || !playScreen.classList.contains("active")) return;
-
-  const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { nameClaimed: false };
-  if (!lb.nameClaimed || !lb.playerName) {
-    openRulerLoginModal("chat");
-    return;
-  }
-
-  realmChatOpen = true;
-  const box = document.getElementById("realm-chat-box");
-  const wrap = document.getElementById("realm-chat-input-wrap");
-  const hint = document.getElementById("realm-chat-hint");
-  const input = document.getElementById("realm-chat-input");
-
-  if (box) box.classList.remove("hidden", "chat-faded");
-  if (hint) hint.classList.add("hidden");
-  if (wrap) wrap.classList.remove("hidden");
-  if (input) {
-    input.value = "";
-    input.focus();
-  }
-}
-
-function closeRealmChat() {
-  realmChatOpen = false;
-  const wrap = document.getElementById("realm-chat-input-wrap");
-  const hint = document.getElementById("realm-chat-hint");
-  const input = document.getElementById("realm-chat-input");
-  if (input) input.blur();
-  if (wrap) wrap.classList.add("hidden");
-  if (hint) hint.classList.remove("hidden");
-  realmChatFadeTimer = 6;
-}
-
-function setRealmChatVisible(visible) {
-  const box = document.getElementById("realm-chat-box");
-  if (!box) return;
-  box.classList.toggle("hidden", !visible);
-  if (!visible) closeRealmChat();
 }
 
 function refreshMainMenuButtons() {
@@ -684,20 +423,21 @@ function refreshMainMenuButtons() {
   if (rulerEl && typeof loadLeaderboardData === "function") {
     const lb = loadLeaderboardData();
     if (lb.nameClaimed && lb.playerName) {
-      rulerEl.innerHTML = `Ruler: <strong>${lb.playerName}</strong> <button id="btn-menu-switch-acct" style="margin-left:8px;background:#261d2e;border:1px solid #6e5638;color:#ffd54f;padding:2px 8px;border-radius:4px;font-size:0.75rem;cursor:pointer;">Switch / Log Out</button>`;
+      rulerEl.innerHTML = `Ruler: <strong>${escapeHtml(lb.playerName)}</strong> <button id="btn-menu-logout" type="button" style="margin-left:8px;padding:2px 8px;font-size:11px;border-radius:5px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;cursor:pointer;">Switch / Log Out</button>`;
     } else {
-      rulerEl.innerHTML = `Ruler: Unclaimed <button id="btn-menu-login-acct" style="margin-left:8px;background:#3d2c14;border:1px solid #d4af37;color:#ffe082;padding:2px 9px;border-radius:4px;font-size:0.75rem;cursor:pointer;">🔑 Login / Register</button>`;
+      rulerEl.innerHTML = `Ruler: Not logged in <button id="btn-menu-login" type="button" style="margin-left:8px;padding:3px 10px;font-size:11px;border-radius:5px;border:1px solid #eab308;background:#422006;color:#fde047;cursor:pointer;">🔑 Login / Register</button>`;
     }
 
-    const loginBtn = document.getElementById("btn-menu-login-acct");
-    if (loginBtn) loginBtn.addEventListener("click", () => openRulerLoginModal(null));
-
-    const switchBtn = document.getElementById("btn-menu-switch-acct");
-    if (switchBtn) {
-      switchBtn.addEventListener("click", () => {
+    const loginBtn = document.getElementById("btn-menu-login");
+    if (loginBtn) {
+      loginBtn.addEventListener("click", () => openRulerAuthModal());
+    }
+    const logoutBtn = document.getElementById("btn-menu-logout");
+    if (logoutBtn) {
+      logoutBtn.addEventListener("click", () => {
         if (typeof logoutRulerAccount === "function") logoutRulerAccount();
         refreshMainMenuButtons();
-        openRulerLoginModal(null);
+        openRulerAuthModal("Logged out. Enter a Ruler name & password to log in or register.");
       });
     }
   }
@@ -712,14 +452,13 @@ function launchNewKingdom() {
   game.gameOver = false;
 
   showScreen("screen-play");
-  setRealmChatVisible(true);
+  initRealmChatUI();
   if (typeof resizeCanvas === "function") resizeCanvas();
   if (typeof buildLeftSidebarDOM === "function") buildLeftSidebarDOM();
   if (typeof buildRightSidebarDOM === "function") buildRightSidebarDOM();
   if (typeof updateTopHUD === "function") updateTopHUD();
   if (typeof persistSaveGame === "function") persistSaveGame();
   if (typeof syncOnlineKingdomPresence === "function") syncOnlineKingdomPresence();
-  if (typeof pollRealmChat === "function") pollRealmChat();
   if (typeof startInGameMusic === "function") startInGameMusic();
 }
 
@@ -737,13 +476,12 @@ function continueSavedKingdom() {
   game.gameOver = false;
 
   showScreen("screen-play");
-  setRealmChatVisible(true);
+  initRealmChatUI();
   if (typeof resizeCanvas === "function") resizeCanvas();
   if (typeof buildLeftSidebarDOM === "function") buildLeftSidebarDOM();
   if (typeof buildRightSidebarDOM === "function") buildRightSidebarDOM();
   if (typeof updateTopHUD === "function") updateTopHUD();
   if (typeof syncOnlineKingdomPresence === "function") syncOnlineKingdomPresence();
-  if (typeof pollRealmChat === "function") pollRealmChat();
   if (typeof startInGameMusic === "function") startInGameMusic();
 
   if (offline && offline.gains) {
@@ -763,20 +501,19 @@ function renderLeaderboardScreen(category = "days") {
   const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "" };
 
   if (signedEl) {
-    signedEl.innerHTML = lb.playerName
-      ? `Signed in as: <strong>${lb.playerName}</strong> <button id="btn-lb-logout" style="margin-left:8px;background:#261d2e;border:1px solid #6e5638;color:#ffd54f;padding:2px 8px;border-radius:4px;font-size:0.75rem;cursor:pointer;">Log Out</button>`
-      : `Not signed in <button id="btn-lb-login" style="margin-left:8px;background:#3d2c14;border:1px solid #d4af37;color:#ffe082;padding:2px 8px;border-radius:4px;font-size:0.75rem;cursor:pointer;">Login / Register</button>`;
-
-    const lo = document.getElementById("btn-lb-logout");
-    if (lo) {
-      lo.addEventListener("click", () => {
-        if (typeof logoutRulerAccount === "function") logoutRulerAccount();
-        refreshMainMenuButtons();
-        openRulerLoginModal("leaderboard");
-      });
+    if (lb.playerName && lb.nameClaimed) {
+      signedEl.innerHTML = `Signed in as: <strong>${escapeHtml(lb.playerName)}</strong> <button id="btn-lb-switch-acct" type="button" style="margin-left:8px;padding:2px 8px;font-size:11px;border-radius:5px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;cursor:pointer;">Switch Account</button>`;
+      const swBtn = document.getElementById("btn-lb-switch-acct");
+      if (swBtn) {
+        swBtn.addEventListener("click", () => {
+          if (typeof logoutRulerAccount === "function") logoutRulerAccount();
+          refreshMainMenuButtons();
+          openRulerAuthModal("Switched account. Log in or register below:");
+        });
+      }
+    } else {
+      signedEl.textContent = "Not signed in";
     }
-    const li = document.getElementById("btn-lb-login");
-    if (li) li.addEventListener("click", () => openRulerLoginModal("leaderboard"));
   }
 
   if (personalEl) {
@@ -808,7 +545,7 @@ function renderLeaderboardScreen(category = "days") {
               ? `${r.pop || 5} Pop`
               : `${r.days || 1} Days`;
           return `<div class="lb-row ${isMe ? "lb-me" : ""}">
-            <span>#${idx + 1} <strong>${r.name || "Unknown"}${isMe ? " (You)" : ""}</strong></span>
+            <span>#${idx + 1} <strong>${escapeHtml(r.name || "Unknown")}${isMe ? " (You)" : ""}</strong></span>
             <strong>${metric}</strong>
           </div>`;
         })
@@ -824,16 +561,246 @@ function openLeaderboardWithGate() {
   const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "", nameClaimed: false };
 
   if (!lb.playerName || !lb.nameClaimed) {
-    openRulerLoginModal("leaderboard");
+    openRulerAuthModal();
     return;
   }
   showScreen("screen-leaderboard");
   renderLeaderboardScreen("days");
 }
 
+// ============================================================================
+// REALM CHAT UI & "/" HOTKEY (Deduplicated IDs so messages never render twice)
+// ============================================================================
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function initRealmChatUI() {
+  if (document.getElementById("realm-chat-box")) return;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #realm-chat-box {
+      position: fixed;
+      left: 295px;
+      bottom: 14px;
+      width: 340px;
+      max-width: calc(100vw - 320px);
+      background: rgba(11, 15, 23, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 8px;
+      padding: 8px 10px;
+      z-index: 1200;
+      font-family: inherit;
+      color: #e2e8f0;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.55);
+      transition: opacity 0.35s ease;
+    }
+    #realm-chat-box.chat-faded { opacity: 0.45; }
+    #realm-chat-box:hover { opacity: 1 !important; }
+    #realm-chat-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 5px;
+      user-select: none;
+    }
+    #realm-chat-messages {
+      max-height: 135px;
+      overflow-y: auto;
+      font-size: 12.5px;
+      line-height: 1.4;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-bottom: 6px;
+      padding-right: 4px;
+    }
+    .chat-line { word-break: break-word; }
+    .chat-sender { font-weight: 700; color: #facc15; margin-right: 5px; }
+    .chat-sender.me { color: #4ade80; }
+    .chat-sys { color: #f87171; font-style: italic; font-size: 12px; }
+    #realm-chat-input-wrap { display: none; gap: 6px; }
+    #realm-chat-box.chat-open #realm-chat-input-wrap { display: flex; }
+    #realm-chat-input {
+      flex: 1;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid #475569;
+      border-radius: 5px;
+      color: #f8fafc;
+      padding: 5px 8px;
+      font-size: 12.5px;
+      outline: none;
+    }
+    #realm-chat-input:focus { border-color: #eab308; }
+    #realm-chat-send {
+      background: #ca8a04;
+      color: #0f172a;
+      border: none;
+      border-radius: 5px;
+      padding: 5px 10px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+  `;
+  document.head.appendChild(style);
+
+  const playScreen = document.getElementById("screen-play") || document.body;
+  const box = document.createElement("div");
+  box.id = "realm-chat-box";
+  box.className = "chat-faded";
+  box.innerHTML = `
+    <div id="realm-chat-header">
+      <span>💬 Realm Chat</span>
+      <span>Press <strong>/</strong> to chat</span>
+    </div>
+    <div id="realm-chat-messages"></div>
+    <div id="realm-chat-input-wrap">
+      <input id="realm-chat-input" type="text" maxlength="140" placeholder="Say something to the realm..." autocomplete="off" />
+      <button id="realm-chat-send" type="button">Send</button>
+    </div>
+  `;
+  playScreen.appendChild(box);
+
+  const input = document.getElementById("realm-chat-input");
+  const sendBtn = document.getElementById("realm-chat-send");
+
+  const handleSend = async () => {
+    if (!input || isSendingChat) return;
+    const text = input.value.trim();
+    if (!text) {
+      closeRealmChat();
+      return;
+    }
+    isSendingChat = true;
+    input.value = "";
+    try {
+      if (typeof sendRealmChatMessage === "function") {
+        const res = await sendRealmChatMessage(text);
+        if (!res.ok) {
+          appendChatSystemNotice(res.error || "Could not send message.");
+        } else if (res.row) {
+          appendRealmChatRow(res.row);
+        }
+      }
+    } finally {
+      isSendingChat = false;
+    }
+    closeRealmChat();
+  };
+
+  if (sendBtn) sendBtn.addEventListener("click", handleSend);
+  if (input) {
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleSend();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closeRealmChat();
+      }
+    });
+  }
+
+  pollRealmChatMessages(true);
+}
+
+function openRealmChat() {
+  initRealmChatUI();
+  const box = document.getElementById("realm-chat-box");
+  const input = document.getElementById("realm-chat-input");
+  if (!box || !input) return;
+
+  const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { nameClaimed: false, playerName: "" };
+  box.classList.remove("chat-faded");
+  realmChatHideTimer = 10;
+
+  if (!lb.nameClaimed || !lb.playerName) {
+    appendChatSystemNotice("🔒 Log in with a Ruler name & password first to use Realm Chat!");
+    openRulerAuthModal("Log in or register a Ruler account to unlock Realm Chat:");
+    return;
+  }
+
+  realmChatOpen = true;
+  box.classList.add("chat-open");
+  input.focus();
+}
+
+function closeRealmChat() {
+  const box = document.getElementById("realm-chat-box");
+  const input = document.getElementById("realm-chat-input");
+  realmChatOpen = false;
+  realmChatHideTimer = 8;
+  if (box) box.classList.remove("chat-open");
+  if (input) input.blur();
+}
+
+function appendChatSystemNotice(msg) {
+  const list = document.getElementById("realm-chat-messages");
+  if (!list) return;
+  const div = document.createElement("div");
+  div.className = "chat-line chat-sys";
+  div.textContent = msg;
+  list.appendChild(div);
+  list.scrollTop = list.scrollHeight;
+}
+
+function appendRealmChatRow(row) {
+  const list = document.getElementById("realm-chat-messages");
+  if (!list || !row) return;
+
+  // Deduplicate by database row ID so optimistic send + background poll never double-render
+  if (row.id !== undefined && row.id !== null) {
+    const numId = Number(row.id);
+    if (renderedChatIds.has(numId)) return;
+    renderedChatIds.add(numId);
+    if (numId > (window.lastChatMessageId || 0)) {
+      window.lastChatMessageId = numId;
+    }
+  }
+
+  const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : {};
+  const isMe = lb.playerName && row.sender_name && row.sender_name.toLowerCase() === lb.playerName.toLowerCase();
+
+  const div = document.createElement("div");
+  div.className = "chat-line";
+  div.innerHTML = `<span class="chat-sender ${isMe ? "me" : ""}">${escapeHtml(row.sender_name || "Ruler")}:</span><span>${escapeHtml(row.message || "")}</span>`;
+  list.appendChild(div);
+
+  while (list.children.length > 40) {
+    list.removeChild(list.firstChild);
+  }
+  list.scrollTop = list.scrollHeight;
+
+  const box = document.getElementById("realm-chat-box");
+  if (box) {
+    box.classList.remove("chat-faded");
+    realmChatHideTimer = 9;
+  }
+}
+
+async function pollRealmChatMessages(initial = false) {
+  if (typeof fetchRecentRealmChat !== "function") return;
+  const rows = await fetchRecentRealmChat(initial ? 0 : window.lastChatMessageId || 0);
+  if (!Array.isArray(rows) || rows.length === 0) return;
+  rows.forEach((r) => appendRealmChatRow(r));
+}
+
+// ============================================================================
+// UI EVENT BINDINGS & BOOT
+// ============================================================================
+
 function bindAllUIEvents() {
-  injectRealmChatUI();
-  ensureLoginModalUI();
+  upgradeAuthModalToLogin();
 
   const goMenuFromTitle = () => {
     const titleEl = document.getElementById("screen-title") || document.getElementById("screen-start");
@@ -857,16 +824,13 @@ function bindAllUIEvents() {
   }
 
   document.addEventListener("keydown", (e) => {
-    const activeTag = document.activeElement ? document.activeElement.tagName : "";
-    const isTyping = activeTag === "INPUT" || activeTag === "TEXTAREA";
+    const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
+    const isTyping = activeTag === "input" || activeTag === "textarea";
 
-    if (e.key === "/" && !isTyping) {
-      const playScreen = document.getElementById("screen-play");
-      if (playScreen && playScreen.classList.contains("active")) {
-        e.preventDefault();
-        openRealmChat();
-        return;
-      }
+    if (e.key === "/" && game && game.started && !isTyping) {
+      e.preventDefault();
+      openRealmChat();
+      return;
     }
 
     if (!isTyping && (e.key === "Enter" || e.key === " ")) {
@@ -895,7 +859,6 @@ function bindAllUIEvents() {
     if (btn) {
       btn.addEventListener("click", () => {
         if (typeof persistSaveGame === "function" && game && !game.gameOver) persistSaveGame();
-        setRealmChatVisible(false);
         refreshMainMenuButtons();
         showScreen("screen-menu");
         if (typeof startMenuMusic === "function") startMenuMusic();
@@ -920,6 +883,52 @@ function bindAllUIEvents() {
       renderLeaderboardScreen(tab.dataset.cat || "days");
     });
   });
+
+  const btnClaimSubmit = document.getElementById("btn-claim-submit");
+  if (btnClaimSubmit) {
+    btnClaimSubmit.addEventListener("click", async () => {
+      const input = document.getElementById("input-claim-name");
+      const passInput = document.getElementById("input-claim-password");
+      const errEl = document.getElementById("claim-error-msg");
+      const rawName = input ? input.value.trim() : "";
+      const rawPass = passInput ? passInput.value : "";
+
+      if (!rawName || rawName.length < 2) {
+        if (errEl) {
+          errEl.style.color = "#f87171";
+          errEl.textContent = "Ruler name must be at least 2 characters.";
+        }
+        return;
+      }
+      if (typeof loginOrRegisterRuler === "function") {
+        btnClaimSubmit.disabled = true;
+        const res = await loginOrRegisterRuler(rawName, rawPass);
+        btnClaimSubmit.disabled = false;
+        if (!res.ok) {
+          if (errEl) {
+            errEl.style.color = "#f87171";
+            errEl.textContent = res.error || "Login failed.";
+          }
+          return;
+        }
+      }
+      const gateModal = document.getElementById("modal-claim-name");
+      if (gateModal) gateModal.classList.add("hidden");
+      refreshMainMenuButtons();
+      if (!game || !game.started) {
+        showScreen("screen-leaderboard");
+        renderLeaderboardScreen("days");
+      }
+    });
+  }
+
+  const btnClaimCancel = document.getElementById("btn-claim-cancel");
+  if (btnClaimCancel) {
+    btnClaimCancel.addEventListener("click", () => {
+      const gateModal = document.getElementById("modal-claim-name");
+      if (gateModal) gateModal.classList.add("hidden");
+    });
+  }
 
   const btnSendRaid = document.getElementById("btn-send-raid");
   if (btnSendRaid && typeof startAnimatedCampRaid === "function") {
