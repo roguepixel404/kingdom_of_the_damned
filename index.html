@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kingdom of the Damned</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
-  <link rel="stylesheet" href="style.css?v=18" />
+  <link rel="stylesheet" href="style.css?v=19" />
   <style>
     html, body {
       margin: 0;
@@ -189,8 +189,8 @@
     <canvas id="world-canvas"></canvas>
 
     <!-- TOP HUD BAR -->
-    <div id="hud-top" style="position:fixed; top:0; left:0; right:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 14px; background:rgba(12,14,20,0.92); border-bottom:1px solid #3c3426; z-index:20; font-size:13px;">
-      <div style="display:flex; gap:10px; align-items:center;">
+    <div id="hud-top" style="position:fixed; top:0; left:0; right:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 14px; background:rgba(12,14,20,0.95); border-bottom:1px solid #3c3426; z-index:30; font-size:13px;">
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
         <span id="hud-day" style="font-weight:700; color:#f7d788;">Day 1</span>
         <span><span id="hud-phase-icon">☀️</span> <span id="hud-phase-text" style="color:#8fd3ff;">DAYLIGHT</span></span>
         <span id="hud-timer" style="color:#cbd5e1;">10:00</span>
@@ -198,6 +198,7 @@
         <span>👥 <span id="hud-pop">5/8 (0👶)</span></span>
         <span>🧱 <span id="hud-wall-tier">Wood</span>: <span id="hud-wall-hp">100/100</span></span>
         <span id="hud-happiness" class="happiness-pill happy-high" title="Kingdom Happiness multiplies all workstation production rates!">😊 80%</span>
+        <span id="hud-might" class="might-pill" title="Kingdom Might — Hover for full power breakdown">⚔️ 0 / 0 Peak</span>
       </div>
 
       <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
@@ -209,11 +210,11 @@
         <span title="Diamond">💎 <span id="res-diamond">0</span></span>
         <span title="Uranium">☢ <span id="res-uranium">0</span></span>
         <span title="Plutonium">⚛ <span id="res-plutonium">0</span></span>
-        <span title="Raw Meat — Spoils quickly if not cooked!">🥩 <span id="res-meat">15</span></span>
+        <span title="Raw Meat">🥩 <span id="res-meat">15</span></span>
         <span title="Cooked Meals">🍲 <span id="res-food">10</span></span>
       </div>
 
-      <div style="display:flex; gap:6px;">
+      <div style="display:flex; gap:6px; margin-left:auto;">
         <button id="btn-skip-night" class="btn-skip-night hidden" onclick="if(typeof skipRemainingNight==='function') skipRemainingNight()">⏭ Skip Night</button>
         <button id="btn-pause" style="padding:5px 10px; background:#232734; color:#f3e9d2; border:1px solid #6b5b3e; border-radius:6px; cursor:pointer;">⏸ Pause</button>
         <button id="btn-play-menu" style="padding:5px 10px; background:#232734; color:#f3e9d2; border:1px solid #6b5b3e; border-radius:6px; cursor:pointer;">🏠 Menu</button>
@@ -221,13 +222,13 @@
     </div>
 
     <!-- LEFT CONSTRUCTION PANEL -->
-    <div id="panel-left" style="position:fixed; top:52px; left:10px; bottom:10px; width:260px; overflow-y:auto; background:rgba(14,16,24,0.92); border:1px solid #3c3426; border-radius:10px; padding:10px; z-index:20; font-size:12px;">
+    <div id="panel-left" style="position:fixed; top:56px; left:10px; bottom:10px; width:260px; overflow-y:auto; background:rgba(14,16,24,0.92); border:1px solid #3c3426; border-radius:10px; padding:10px; z-index:20; font-size:12px;">
       <h3 style="margin:0 0 8px; color:#f7d788; font-size:14px;">🏗 Construction & Upgrades</h3>
       <div id="construction-list"></div>
     </div>
 
     <!-- RIGHT WORKERS & MILITARY PANEL -->
-    <div id="panel-right" style="position:fixed; top:52px; right:10px; bottom:10px; width:260px; overflow-y:auto; background:rgba(14,16,24,0.92); border:1px solid #3c3426; border-radius:10px; padding:10px; z-index:20; font-size:12px;">
+    <div id="panel-right" style="position:fixed; top:56px; right:10px; bottom:10px; width:260px; overflow-y:auto; background:rgba(14,16,24,0.92); border:1px solid #3c3426; border-radius:10px; padding:10px; z-index:20; font-size:12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <h3 style="margin:0; color:#f7d788; font-size:14px;">⚒ Workstations</h3>
         <span style="color:#a5d6a7; font-weight:700;">Idle: <span id="idle-workers-count">5</span></span>
@@ -245,6 +246,7 @@
       <p id="lb-signed-in-name" style="margin:0 0 12px; font-size:12px; color:#94a3b8;">Not signed in</p>
       <div style="display:flex; gap:6px; justify-content:center; margin-bottom:12px; flex-wrap:wrap;">
         <button class="menu-btn lb-tab active" data-cat="days" style="width:auto; padding:6px 12px; font-size:12px;">Days Survived</button>
+        <button class="menu-btn lb-tab" data-cat="might" style="width:auto; padding:6px 12px; font-size:12px;">⚔️ Kingdom Might</button>
         <button class="menu-btn lb-tab" data-cat="enemies" style="width:auto; padding:6px 12px; font-size:12px;">Enemies Defeated</button>
         <button class="menu-btn lb-tab" data-cat="bosses" style="width:auto; padding:6px 12px; font-size:12px;">Bosses Slain</button>
         <button class="menu-btn lb-tab" data-cat="pop" style="width:auto; padding:6px 12px; font-size:12px;">Peak Population</button>
@@ -410,7 +412,7 @@
         s.musicMuted = s.musicVolume === 0;
       } else if (type === "musicMute") {
         s.musicMuted = !s.musicMuted;
-        if (!s.musicMuted && s.musicVolume === 0) s.musicVolume = 0.7;
+if (!s.musicMuted && s.musicVolume === 0) s.musicVolume = 0.7;
 } else if (type === "sfxVol") {
 s.sfxVolume = Math.max(0, Math.min(1, Number(val) / 100));
 s.sfxMuted = s.sfxVolume === 0;
@@ -424,15 +426,23 @@ window.settings = s;
 window.persistSettings();
 if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
 };
-  </script>
-
-  <script src="data-part1.js?v=18"></script>
-  <script src="data-part2.js?v=18"></script>
-  <script src="render-part1.js?v=18"></script>
-  <script src="render-part2.js?v=18"></script>
-  <script src="main-part1.js?v=18"></script>
-  <script src="main-part2a.js?v=18"></script>
-  <script src="main-part2b.js?v=18"></script>
+function syncSidebarsBelowHud() {
+const hud = document.getElementById("hud-top");
+if (!hud) return;
+const topPx = hud.offsetHeight + 8;
+["panel-left", "panel-right"].forEach(function (id) {
+const el = document.getElementById(id);
+if (el) el.style.top = topPx + "px";
+});
+}
+window.addEventListener("resize", syncSidebarsBelowHud);
+setInterval(syncSidebarsBelowHud, 300);
+  <script src="data-part1.js?v=19"></script>
+  <script src="data-part2.js?v=19"></script>
+  <script src="render-part1.js?v=19"></script>
+  <script src="render-part2.js?v=19"></script>
+  <script src="main-part1.js?v=19"></script>
+  <script src="main-part2a.js?v=19"></script>
+  <script src="main-part2b.js?v=19"></script>
 </body>
 </html>
-
