@@ -435,8 +435,10 @@ const el = document.getElementById(id);
 if (el) el.style.top = topPx + "px";
 });
 }
-window.addEventListener("resize", syncSidebarsBelowHud);
-setInterval(syncSidebarsBelowHud, 300);
+    window.addEventListener("resize", syncSidebarsBelowHud);
+    setInterval(syncSidebarsBelowHud, 300);
+  </script>
+
   <script src="data-part1.js?v=19"></script>
   <script src="data-part2.js?v=19"></script>
   <script src="render-part1.js?v=19"></script>
@@ -446,3 +448,4 @@ setInterval(syncSidebarsBelowHud, 300);
   <script src="main-part2b.js?v=19"></script>
 </body>
 </html>
+
