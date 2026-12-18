@@ -550,6 +550,10 @@ function startAnimatedCampRaid() {
 
   if (!camp || camp.cleared || game.activeRaid || game.soldiers <= 0) return;
 
+  const campMight = typeof getCampCurrentMightValue === "function"
+    ? getCampCurrentMightValue(camp)
+    : Math.round((camp.zombieHp || 100) * 3.5);
+
   game.activeRaid = {
     campId: camp.id,
     campName: camp.name,
@@ -562,7 +566,7 @@ function startAnimatedCampRaid() {
     casualties: 0
   };
 
-  addLog("⚔️ " + game.soldiers + " Soldiers are marching to " + camp.name + "!", "warn");
+  addLog("⚔️ " + game.soldiers + " Soldiers are rushing " + camp.name + " (⚔️ " + campMight.toLocaleString() + " Camp Might)!", "warn");
 }
 window.executeCampRaid = startAnimatedCampRaid;
 
@@ -587,8 +591,8 @@ function tickActiveCampRaid(dt) {
       raid.phase = "fighting";
       return;
     }
-    const arrivedCount = visualSoldiers.filter(function (a) { return Math.hypot(a.x - camp.x, a.y - camp.y) < 42; }).length;
-    if (arrivedCount >= Math.max(1, Math.floor(visualSoldiers.length * 0.6))) {
+    const arrivedCount = visualSoldiers.filter(function (a) { return Math.hypot(a.x - camp.x, a.y - camp.y) < 48; }).length;
+    if (arrivedCount >= Math.max(1, Math.floor(visualSoldiers.length * 0.5))) {
       raid.phase = "fighting";
       addLog("⚔️ Soldiers engaged the undead at " + camp.name + "!", "warn");
     }
@@ -597,16 +601,16 @@ function tickActiveCampRaid(dt) {
 
   if (raid.phase === "fighting") {
     raid.combatTimer += dt;
-    if (raid.combatTimer >= 0.75) {
+    if (raid.combatTimer >= 0.35) {
       raid.combatTimer = 0;
       const stats = getSoldierStats();
-      const totalDps = game.soldiers * stats.dmg;
+      const totalDps = game.soldiers * stats.dmg * 1.15;
       camp.zombieHp = Math.max(0, (camp.zombieHp || 100) - totalDps);
       if (typeof spawnFloatingText === "function") {
         spawnFloatingText(camp.x, camp.y - 24, "-" + Math.round(totalDps), "#fbbf24");
       }
       const mitigation = Math.max(0.25, 1 - (game.armorIndex || 0) * 0.14);
-      if (Math.random() < 0.25 * mitigation && camp.zombieHp > 0) {
+      if (Math.random() < 0.16 * mitigation && camp.zombieHp > 0) {
         game.soldiers = Math.max(0, game.soldiers - 1);
         raid.casualties += 1;
         if (typeof spawnFloatingText === "function") {

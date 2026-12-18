@@ -4,6 +4,23 @@ const BUILDING_HITBOXES = {};
 const NEIGHBOR_HITBOXES = [];
 const CAMP_HITBOXES = [];
 
+function getCampMightValue(camp) {
+  if (!camp) return 0;
+  if (typeof camp.might === "number" && camp.might > 0) return Math.round(camp.might);
+  const tier = Math.max(1, Number(camp.tier) || 1);
+  const maxHp = Math.max(1, Number(camp.maxZombieHp) || (60 + tier * 55));
+  const enemies = Math.max(1, Number(camp.enemies) || (3 + tier * 2));
+  return Math.round(maxHp * 3.5 + enemies * 45 + tier * 120);
+}
+
+function getCampCurrentMightValue(camp) {
+  const fullMight = getCampMightValue(camp);
+  const maxHp = Math.max(1, Number(camp.maxZombieHp) || 1);
+  const curHp = Math.max(0, Number(camp.zombieHp) || 0);
+  if (curHp <= 0) return 0;
+  return Math.max(1, Math.round(fullMight * (curHp / maxHp)));
+}
+
 function getCampWorldPos(camp, wb) {
   const halfDiag = Math.hypot(wb.w || 400, wb.h || 300) * 0.5;
   const minSafeDist = halfDiag + 135;
@@ -174,6 +191,10 @@ function drawAbandonedCamps(wb) {
   if (!game || !Array.isArray(game.abandonedCamps)) return;
 
   const animFrame = Math.floor(performance.now() / 320) % 2;
+  const activeZoom = window.cameraZoomOverride || (typeof getCameraZoom === "function" ? getCameraZoom() : 1);
+  // Guarantee at least a 44x36 screen-pixel clickable target even when zoomed way out
+  const minWorldPadX = Math.max(12, 22 / Math.max(0.05, activeZoom));
+  const minWorldPadY = Math.max(12, 18 / Math.max(0.05, activeZoom));
 
   game.abandonedCamps.forEach((camp) => {
     if (camp.cleared) return;
@@ -187,7 +208,15 @@ function drawAbandonedCamps(wb) {
     const x = pos.x - w / 2;
     const y = pos.y - h / 2;
 
-    CAMP_HITBOXES.push({ id: camp.id, x, y, w, h });
+    CAMP_HITBOXES.push({
+      id: camp.id,
+      cx: pos.x,
+      cy: pos.y,
+      x: x - minWorldPadX,
+      y: y - minWorldPadY,
+      w: w + minWorldPadX * 2,
+      h: h + minWorldPadY * 2
+    });
 
     ctx.fillStyle = isBeingRaided ? "rgba(220, 38, 38, 0.22)" : "rgba(120, 53, 15, 0.16)";
     ctx.beginPath();
@@ -209,12 +238,27 @@ function drawAbandonedCamps(wb) {
       drawUnitSprite(ctx, "zombie", (animFrame + 1) % 2, x + w + 8, y + 14, 1.15, -1);
     }
 
+    const curCampMight = getCampCurrentMightValue(camp);
+    const fullCampMight = getCampMightValue(camp);
+    const labelScale = activeZoom < 0.45 ? Math.min(2.1, 0.48 / Math.max(0.12, activeZoom)) : 1;
+
+    ctx.save();
+    ctx.translate(pos.x, y - 8);
+    ctx.scale(labelScale, labelScale);
     ctx.fillStyle = "#fef3c7";
     ctx.font = "bold 10px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("⛺ " + camp.name, pos.x, y - 8);
-    ctx.fillStyle = "#fca5a5";
-    ctx.fillText("Lv." + camp.tier + " • " + Math.max(0, Math.ceil(camp.zombieHp)) + "/" + camp.maxZombieHp + " HP", pos.x, y + h + 13);
+    ctx.fillText("⛺ " + camp.name + " (Lv." + camp.tier + ")", 0, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(pos.x, y + h + 13);
+    ctx.scale(labelScale, labelScale);
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 10px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚔️ " + curCampMight.toLocaleString() + " / " + fullCampMight.toLocaleString() + " Might", 0, 0);
+    ctx.restore();
 
     if (camp.maxZombieHp > 0) {
       const pct = Math.max(0, Math.min(1, camp.zombieHp / camp.maxZombieHp));
@@ -595,6 +639,9 @@ function openCampScavengeModal(campId) {
 
   if (infoEl) {
     const lootStr = typeof formatCostStr === "function" ? formatCostStr(camp.loot) : "";
+    const curCampMight = getCampCurrentMightValue(camp);
+    const fullCampMight = getCampMightValue(camp);
+    const playerMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 0;
     const survivorLine = (camp.survivors || 0) > 0
       ? `<br>🧑 <strong>Survivors Trapped:</strong> ${camp.survivors}`
       : "";
@@ -602,11 +649,12 @@ function openCampScavengeModal(campId) {
       ? `<br><span style="color:#fbbf24;">⚠️ A raid is already in progress!</span>`
       : (game.soldiers || 0) <= 0
         ? `<br><span style="color:#f87171;">⚠️ Train Soldiers at the Training Camp before raiding!</span>`
-        : `<br><span style="color:#86efac;">⚔️ Ready to deploy ${game.soldiers} Soldier(s).</span>`;
+        : `<br><span style="color:#86efac;">⚔️ Ready to deploy ${game.soldiers} Soldier(s) (Your Might: ${playerMight.toLocaleString()}).</span>`;
 
     infoEl.innerHTML =
       `<strong>${camp.name} (Tier ${camp.tier})</strong><br>` +
-      `🧟 <strong>Undead Defenders:</strong> ${camp.enemies || 4} (${Math.ceil(camp.zombieHp)}/${camp.maxZombieHp} HP)<br>` +
+      `⚔️ <strong>Camp Might:</strong> ${curCampMight.toLocaleString()} / ${fullCampMight.toLocaleString()}<br>` +
+      `🧟 <strong>Defenders:</strong> ${camp.enemies || 4} Undead<br>` +
       `🎁 <strong>Estimated Loot:</strong> ${lootStr || "Supplies"}` +
       survivorLine +
       statusLine;
@@ -699,48 +747,74 @@ function openMerchantModal() {
 }
 window.openMerchantModal = openMerchantModal;
 
-if (canvas) {
-  canvas.addEventListener("click", (e) => {
-    if (!game || isPaused || dragMoved) return;
-    const rect = canvas.getBoundingClientRect();
-    const pt = typeof screenToWorld === "function"
-      ? screenToWorld(e.clientX - rect.left, e.clientY - rect.top)
-      : { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    for (const nh of NEIGHBOR_HITBOXES) {
-      if (pt.x >= nh.x && pt.x <= nh.x + nh.w && pt.y >= nh.y && pt.y <= nh.y + nh.h) {
-        if (typeof openNeighborInspectModal === "function") {
-          openNeighborInspectModal(nh.data);
-        }
-        return;
+function handleWorldClickAt(clientX, clientY) {
+  if (!game || isPaused || !canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const sx = clientX - rect.left;
+  const sy = clientY - rect.top;
+  const pt = typeof screenToWorld === "function"
+    ? screenToWorld(sx, sy)
+    : { x: sx, y: sy };
+
+  const activeZoom = window.cameraZoomOverride || (typeof getCameraZoom === "function" ? getCameraZoom() : 1);
+  const screenSnapRadius = 34;
+
+  // 1. Check Abandoned Camps first (both bounding box and screen-space snap radius for extreme zoom-outs)
+  let bestCamp = null;
+  let bestCampDist = Infinity;
+  for (const ch of CAMP_HITBOXES) {
+    const insideBox = pt.x >= ch.x && pt.x <= ch.x + ch.w && pt.y >= ch.y && pt.y <= ch.y + ch.h;
+    const screenDist = Math.hypot((pt.x - ch.cx) * activeZoom, (pt.y - ch.cy) * activeZoom);
+    if (insideBox || screenDist <= screenSnapRadius) {
+      if (screenDist < bestCampDist) {
+        bestCampDist = screenDist;
+        bestCamp = ch;
       }
     }
-    for (const ch of CAMP_HITBOXES) {
-      if (pt.x >= ch.x && pt.x <= ch.x + ch.w && pt.y >= ch.y && pt.y <= ch.y + ch.h) {
-        selectedCampId = ch.id;
-        if (typeof openCampScavengeModal === "function") {
-          openCampScavengeModal(ch.id);
-        }
-        return;
-      }
-    }
-    const scopeBox = BUILDING_HITBOXES.telescope;
-    if (scopeBox && pt.x >= scopeBox.x && pt.x <= scopeBox.x + scopeBox.w && pt.y >= scopeBox.y && pt.y <= scopeBox.y + scopeBox.h) {
-      const info = typeof getTelescopeTierInfo === "function" ? getTelescopeTierInfo(game.telescopeLevel || 1) : { zoomMin: 0.42, name: "Telescope" };
-      window._telescopeZoomedOut = !window._telescopeZoomedOut;
-      window.cameraZoomOverride = window._telescopeZoomedOut ? info.zoomMin : null;
-      if (typeof addLog === "function") {
-        addLog(
-          window._telescopeZoomedOut
-            ? "🔭 Peering through " + info.name + " — zoomed out to scan Abandoned Camps & Online Kingdoms!"
-            : "🔭 Stepped back from " + info.name + " — returned to Kingdom view.",
-          "good"
-        );
+  }
+  if (bestCamp) {
+    selectedCampId = bestCamp.id;
+    openCampScavengeModal(bestCamp.id);
+    return;
+  }
+
+  // 2. Check Online Neighbor Kingdoms
+  for (const nh of NEIGHBOR_HITBOXES) {
+    if (pt.x >= nh.x && pt.x <= nh.x + nh.w && pt.y >= nh.y && pt.y <= nh.y + nh.h) {
+      if (typeof openNeighborInspectModal === "function") {
+        openNeighborInspectModal(nh.data);
       }
       return;
     }
-    const m = BUILDING_HITBOXES.merchant;
-    if (m && pt.x >= m.x && pt.x <= m.x + m.w && pt.y >= m.y && pt.y <= m.y + m.h) {
-      if (typeof openMerchantModal === "function") openMerchantModal();
+  }
+
+  // 3. Check Telescope
+  const scopeBox = BUILDING_HITBOXES.telescope;
+  if (scopeBox && pt.x >= scopeBox.x && pt.x <= scopeBox.x + scopeBox.w && pt.y >= scopeBox.y && pt.y <= scopeBox.y + scopeBox.h) {
+    const info = typeof getTelescopeTierInfo === "function" ? getTelescopeTierInfo(game.telescopeLevel || 1) : { zoomMin: 0.42, name: "Telescope" };
+    window._telescopeZoomedOut = !window._telescopeZoomedOut;
+    window.cameraZoomOverride = window._telescopeZoomedOut ? info.zoomMin : null;
+    if (typeof addLog === "function") {
+      addLog(
+        window._telescopeZoomedOut
+          ? "🔭 Peering through " + info.name + " — zoomed out to scan Abandoned Camps & Online Kingdoms!"
+          : "🔭 Stepped back from " + info.name + " — returned to Kingdom view.",
+        "good"
+      );
     }
+    return;
+  }
+
+  // 4. Check Wandering Merchant
+  const m = BUILDING_HITBOXES.merchant;
+  if (m && pt.x >= m.x && pt.x <= m.x + m.w && pt.y >= m.y && pt.y <= m.y + m.h) {
+    openMerchantModal();
+  }
+}
+
+if (canvas) {
+  canvas.addEventListener("click", (e) => {
+    if (dragMoved) return;
+    handleWorldClickAt(e.clientX, e.clientY);
   });
 }
