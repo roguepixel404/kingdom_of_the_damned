@@ -81,11 +81,11 @@ function updateSimulation(dt) {
       game.merchantLastDay = game.day;
       game.merchantActive = true;
       if (typeof MERCHANT_TRADES !== "undefined") {
-        const shuffled = [...MERCHANT_TRADES].sort(() => Math.random() - 0.5);
-        game.merchantOfferedIds = shuffled.slice(0, 6).map((t) => t.id);
+        const shuffled = MERCHANTS_SHUFFLE(MERCHANT_TRADES);
+        game.merchantOfferedIds = shuffled.slice(0, 6).map(function (t) { return t.id; });
       }
       if (typeof addLog === "function") {
-        addLog(`🛒 Day ${game.day}: The Wandering Merchant arrived by the campfire for the day!`, "good");
+        addLog("🛒 Day " + game.day + ": The Wandering Merchant arrived by the campfire for the day!", "good");
       }
     }
   } else if (game.merchantActive) {
@@ -115,7 +115,7 @@ function updateSimulation(dt) {
       game.phaseTimer = typeof DAY_DURATION !== "undefined" ? DAY_DURATION : 600;
       game.day += 1;
       if (typeof addLog === "function") {
-        addLog(`Dawn breaks! Day ${game.day} begins.`, "good");
+        addLog("Dawn breaks! Day " + game.day + " begins.", "good");
       }
       if (typeof recordRunToLeaderboard === "function") {
         recordRunToLeaderboard(false);
@@ -130,6 +130,10 @@ function updateSimulation(dt) {
   if (typeof tickActiveCampRaid === "function") {
     tickActiveCampRaid(dt);
   }
+}
+
+function MERCHANTS_SHUFFLE(list) {
+  return list.slice().sort(function () { return Math.random() - 0.5; });
 }
 
 function updateEconomyAndSpoilage(dt) {
@@ -231,7 +235,7 @@ function updatePopulationAndCamps(dt) {
     }
   }
 
-  game.abandonedCamps = (game.abandonedCamps || []).filter((c) => !c.cleared);
+  game.abandonedCamps = (game.abandonedCamps || []).filter(function (c) { return !c.cleared; });
   game.campSpawnTimer = (game.campSpawnTimer || 0) - dt;
   if (game.campSpawnTimer <= 0 && game.abandonedCamps.length < 4) {
     game.campSpawnTimer = 50;
@@ -240,11 +244,11 @@ function updatePopulationAndCamps(dt) {
     const dist = 420 + tier * 160 + Math.random() * 180;
     const hp = 60 + tier * 55;
     game.abandonedCamps.push({
-      id: `camp_${Date.now()}_${Math.floor(Math.random() * 999)}`,
-      name: `Ruined Outpost`,
-      tier,
-      angle,
-      dist,
+      id: "camp_" + Date.now() + "_" + Math.floor(Math.random() * 999),
+      name: "Ruined Outpost",
+      tier: tier,
+      angle: angle,
+      dist: dist,
       x: 400 + Math.cos(angle) * dist,
       y: 300 + Math.sin(angle) * dist,
       enemies: 3 + tier * 2,
@@ -276,23 +280,22 @@ function startNightWave() {
     const dmg = Number((isBoss ? baseDmg * 2.2 : baseDmg).toFixed(1));
     game.enemies.push({
       id: i,
-      hp,
+      hp: hp,
       maxHp: hp,
-      dmg,
-      isBoss,
+      dmg: dmg,
+      isBoss: isBoss,
       atWall: false
     });
   }
   if (typeof playZombieGroanSfx === "function") playZombieGroanSfx();
   if (typeof addLog === "function") {
-    addLog(`Night falls! ${count} undead approach the perimeter wall!`, "bad");
+    addLog("Night falls! " + count + " undead approach the perimeter wall!", "bad");
   }
 }
 
 function updateNightCombat(dt) {
-  if (!game.enemies || game.enemies.length === 0) return;
-
-  const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
+if (!game.enemies || game.enemies.length === 0) return;
+const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
 const soldierDps = (game.soldiers || 0) * stats.dmg;
 const totalDps = (soldierDps + 2) * dt;
 const target = game.enemies[0];
@@ -343,7 +346,7 @@ function triggerKingdomFallen() {
   const goScreen = document.getElementById("screen-gameover");
   const goDesc = document.getElementById("gameover-desc");
   if (goDesc) {
-    goDesc.textContent = `The perimeter wall broke! Your kingdom survived ${game.day} day(s) and slew ${game.enemiesDefeated || 0} undead before being overrun.`;
+    goDesc.textContent = "The perimeter wall broke! Your kingdom survived " + game.day + " day(s) and slew " + (game.enemiesDefeated || 0) + " undead before being overrun.";
   }
   if (goScreen) {
     goScreen.classList.remove("hidden");
@@ -362,49 +365,33 @@ function resetRealmChatSession() {
 function ensureRealmChatUI() {
   if (document.getElementById("realm-chat-box")) return;
   const style = document.createElement("style");
-  style.textContent = `
-    #realm-chat-box {
-      position: fixed; left: 282px; bottom: 14px; width: 320px; z-index: 25;
-      font-family: 'Segoe UI', sans-serif; font-size: 12px; pointer-events: none;
-    }
-    #realm-chat-box.open { pointer-events: auto; }
-    #realm-chat-messages {
-      max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
-      margin-bottom: 6px; padding: 6px 8px; border-radius: 8px;
-      background: rgba(10, 12, 18, 0.72); border: 1px solid rgba(201, 154, 69, 0.35);
-      transition: opacity 0.25s ease;
-    }
-    #realm-chat-messages:empty { display: none; }
-    .rc-msg { color: #e2e8f0; line-height: 1.35; word-break: break-word; text-shadow: 0 1px 2px #000; }
-    .rc-msg .rc-sender { color: #f7d788; font-weight: 700; margin-right: 5px; }
-    .rc-msg.rc-me .rc-sender { color: #86efac; }
-    #realm-chat-input-row { display: none; gap: 6px; }
-    #realm-chat-box.open #realm-chat-input-row { display: flex; }
-    #realm-chat-input {
-      flex: 1; padding: 7px 10px; border-radius: 6px; border: 1px solid #c99a45;
-      background: rgba(12, 14, 22, 0.96); color: #fff; font-size: 12px; outline: none;
-    }
-    #realm-chat-hint {
-      font-size: 11px; color: rgba(243, 233, 210, 0.65); padding: 2px 6px;
-      text-shadow: 0 1px 2px #000;
-    }
-    #realm-chat-box.open #realm-chat-hint { display: none; }
-  `;
+  style.textContent =
+    "#realm-chat-box { position: fixed; left: 282px; bottom: 14px; width: 320px; z-index: 25; font-family: 'Segoe UI', sans-serif; font-size: 12px; pointer-events: none; }" +
+    "#realm-chat-box.open { pointer-events: auto; }" +
+    "#realm-chat-messages { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(10, 12, 18, 0.72); border: 1px solid rgba(201, 154, 69, 0.35); transition: opacity 0.25s ease; }" +
+    "#realm-chat-messages:empty { display: none; }" +
+    ".rc-msg { color: #e2e8f0; line-height: 1.35; word-break: break-word; text-shadow: 0 1px 2px #000; }" +
+    ".rc-msg .rc-sender { color: #f7d788; font-weight: 700; margin-right: 5px; }" +
+    ".rc-msg.rc-me .rc-sender { color: #86efac; }" +
+    "#realm-chat-input-row { display: none; gap: 6px; }" +
+    "#realm-chat-box.open #realm-chat-input-row { display: flex; }" +
+    "#realm-chat-input { flex: 1; padding: 7px 10px; border-radius: 6px; border: 1px solid #c99a45; background: rgba(12, 14, 22, 0.96); color: #fff; font-size: 12px; outline: none; }" +
+    "#realm-chat-hint { font-size: 11px; color: rgba(243, 233, 210, 0.65); padding: 2px 6px; text-shadow: 0 1px 2px #000; }" +
+    "#realm-chat-box.open #realm-chat-hint { display: none; }";
   document.head.appendChild(style);
 
   const box = document.createElement("div");
   box.id = "realm-chat-box";
-  box.innerHTML = `
-    <div id="realm-chat-messages"></div>
-    <div id="realm-chat-hint">Press <strong>/</strong> to chat</div>
-    <div id="realm-chat-input-row">
-      <input id="realm-chat-input" type="text" maxlength="160" placeholder="Say something to the realm... (Enter to send, Esc to close)" />
-    </div>
-  `;
+  box.innerHTML =
+    '<div id="realm-chat-messages"></div>' +
+    '<div id="realm-chat-hint">Press <strong>/</strong> to chat</div>' +
+    '<div id="realm-chat-input-row">' +
+    '<input id="realm-chat-input" type="text" maxlength="160" placeholder="Say something to the realm... (Enter to send, Esc to close)" />' +
+    "</div>";
   document.body.appendChild(box);
 
   const input = document.getElementById("realm-chat-input");
-  input.addEventListener("keydown", async (e) => {
+  input.addEventListener("keydown", async function (e) {
     e.stopPropagation();
     if (e.key === "Escape") {
       box.classList.remove("open");
@@ -444,10 +431,10 @@ function appendRealmChatRow(row) {
   const isMe = lb.playerName && row.sender_name && lb.playerName.toLowerCase() === row.sender_name.toLowerCase();
 
   const div = document.createElement("div");
-  div.className = `rc-msg ${isMe ? "rc-me" : ""}`;
+  div.className = "rc-msg" + (isMe ? " rc-me" : "");
   const senderSpan = document.createElement("span");
   senderSpan.className = "rc-sender";
-  senderSpan.textContent = `[${row.sender_name || "Ruler"}]:`;
+  senderSpan.textContent = "[" + (row.sender_name || "Ruler") + "]:";
   div.appendChild(senderSpan);
   div.appendChild(document.createTextNode(row.message || ""));
   listEl.appendChild(div);
@@ -461,7 +448,7 @@ async function pollRealmChatMessages(initial) {
   if (typeof fetchRecentRealmChat !== "function") return;
   const rows = await fetchRecentRealmChat(25);
   if (!Array.isArray(rows)) return;
-  rows.forEach((r) => {
+  rows.forEach(function (r) {
     const createdMs = r.created_at ? Date.parse(r.created_at) : Date.now();
     if (!isNaN(createdMs) && createdMs < chatSessionStartMs) return;
     if (r.id && r.id <= lastChatMessageId) return;
@@ -483,7 +470,7 @@ function refreshMainMenuButtons() {
   const rulerEl = document.getElementById("menu-ruler-name");
   if (rulerEl && typeof loadLeaderboardData === "function") {
     const lb = loadLeaderboardData();
-    rulerEl.textContent = lb.nameClaimed && lb.playerName ? `Ruler: ${lb.playerName}` : "Ruler: Unclaimed";
+    rulerEl.textContent = lb.nameClaimed && lb.playerName ? "Ruler: " + lb.playerName : "Ruler: Unclaimed";
   }
 }
 
@@ -532,7 +519,7 @@ function continueSavedKingdom() {
     const modal = document.getElementById("modal-offline");
     const list = document.getElementById("offline-gains-list");
     if (list && typeof formatCostStr === "function") {
-      list.textContent = `While away (${Math.floor(offline.elapsedSec / 60)}m): ${formatCostStr(offline.gains)}`;
+      list.textContent = "While away (" + Math.floor(offline.elapsedSec / 60) + "m): " + formatCostStr(offline.gains);
     }
     if (modal) modal.classList.remove("hidden");
   }
@@ -545,38 +532,44 @@ function renderLeaderboardScreen(category = "days") {
   const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "" };
 
   if (signedEl) {
-    signedEl.textContent = lb.playerName ? `Signed in as: ${lb.playerName}` : "Not signed in";
+    signedEl.textContent = lb.playerName ? "Signed in as: " + lb.playerName : "Not signed in";
   }
 
   if (personalEl) {
-    personalEl.innerHTML = `
-      <div class="lb-row"><span>Personal Best (Days)</span><strong>${lb.bestDays || (game ? game.day : 1)} Days</strong></div>
-      <div class="lb-row"><span>Total Horde Slain</span><strong>${lb.bestEnemies || (game ? game.enemiesDefeated || 0 : 0)} Enemies</strong></div>
-      <div class="lb-row"><span>Bosses Slain</span><strong>${lb.bestBosses || (game ? game.bossesDefeated || 0 : 0)} Bosses</strong></div>
-      <div class="lb-row"><span>Peak Population</span><strong>${lb.bestPop || (game ? game.peakPop || 5 : 5)} Citizens</strong></div>
-    `;
+    personalEl.innerHTML =
+      '<div class="lb-row"><span>Personal Best (Days)</span><strong>' + (lb.bestDays || (game ? game.day : 1)) + " Days</strong></div>" +
+      '<div class="lb-row"><span>Total Horde Slain</span><strong>' + (lb.bestEnemies || (game ? game.enemiesDefeated || 0 : 0)) + " Enemies</strong></div>" +
+      '<div class="lb-row"><span>Bosses Slain</span><strong>' + (lb.bestBosses || (game ? game.bossesDefeated || 0 : 0)) + " Bosses</strong></div>" +
+      '<div class="lb-row"><span>Peak Population</span><strong>' + (lb.bestPop || (game ? game.peakPop || 5 : 5)) + " Citizens</strong></div>";
   }
 
   if (listEl && typeof fetchGlobalLeaderboard === "function") {
-    listEl.innerHTML = `<div class="lb-row"><span>Loading worldwide rankings...</span></div>`;
-    fetchGlobalLeaderboard(category).then((rows) => {
+    listEl.innerHTML = '<div class="lb-row"><span>Loading worldwide rankings...</span></div>';
+    fetchGlobalLeaderboard(category).then(function (rows) {
       if (!rows || rows.length === 0) {
-        listEl.innerHTML = `<div class="lb-row"><span>No players ranked yet.</span></div>`;
+        listEl.innerHTML = '<div class="lb-row"><span>No players ranked yet.</span></div>';
         return;
       }
-      const sorted = [...rows].sort((a, b) => (b[category] || 0) - (a[category] || 0));
+      const sorted = rows.slice().sort(function (a, b) {
+        return (b[category] || 0) - (a[category] || 0);
+      });
       listEl.innerHTML = sorted
-        .map((r, idx) => {
-const isMe = lb.playerName && r.name && r.name.toLowerCase() === lb.playerName.toLowerCase();
+.map(function (r, idx) {
+const isMe = lb.playerName && r.name && lb.playerName.toLowerCase() === r.name.toLowerCase();
 const metric =
 category === "enemies"
-? ${r.enemies || 0} Slain
+? (r.enemies || 0) + " Slain"
 : category === "bosses"
-? ${r.bosses || 0} Bosses
+? (r.bosses || 0) + " Bosses"
 : category === "pop"
-? ${r.pop || 5} Pop
-: ${r.days || 1} Days;
-return <div class="lb-row ${isMe ? "lb-me" : ""}"> <span>#${idx + 1} <strong>${r.name || "Unknown"}${isMe ? " (You)" : ""}</strong></span> <strong>${metric}</strong> </div>;
+? (r.pop || 5) + " Pop"
+: (r.days || 1) + " Days";
+return (
+'<div class="lb-row ' + (isMe ? "lb-me" : "") + '">' +
+"#" + (idx + 1) + " " + (r.name || "Unknown") + (isMe ? " (You)" : "") + "" +
+"" + metric + "" +
+""
+);
 })
 .join("");
 });
@@ -599,7 +592,6 @@ renderLeaderboardScreen("days");
 }
 function bindAllUIEvents() {
 ensureRealmChatUI();
-// Rich hover tooltips on top-bar resource counters
 const resourceDescriptions = {
 "res-wood": "Wood — Chopped at the Lumberjack Hut. Used for homes, walls, towers, and early upgrades.",
 "res-stone": "Stone — Mined at the Deep Quarry Mine (Lv.1+). Used for walls, stations, and shrines.",
@@ -612,14 +604,14 @@ const resourceDescriptions = {
 "res-meat": "Raw Meat — Harvested at the Butcher Block. Spoils over time unless cooked into Meals!",
 "res-food": "Cooked Meals — Cooked at the Royal Kitchen using Raw Meat + Coal. Feeds citizens and boosts Happiness."
 };
-Object.entries(resourceDescriptions).forEach(([id, desc]) => {
-const el = document.getElementById(id);
+Object.entries(resourceDescriptions).forEach(function (pair) {
+const el = document.getElementById(pair[0]);
 if (el && el.parentElement) {
-el.parentElement.title = desc;
+el.parentElement.title = pair[1];
 el.parentElement.style.cursor = "help";
 }
 });
-const goMenuFromTitle = () => {
+const goMenuFromTitle = function () {
 const titleEl = document.getElementById("screen-title") || document.getElementById("screen-start");
 if (titleEl && (titleEl.classList.contains("active") || !titleEl.classList.contains("hidden"))) {
 refreshMainMenuButtons();
@@ -638,7 +630,7 @@ if (titlePrompt) {
 titlePrompt.style.cursor = "pointer";
 titlePrompt.addEventListener("click", goMenuFromTitle);
 }
-document.addEventListener("keydown", (e) => {
+document.addEventListener("keydown", function (e) {
 if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
 if (e.key === "/" && game && game.started && !game.gameOver) {
 e.preventDefault();
@@ -670,14 +662,14 @@ if (btnCont) btnCont.addEventListener("click", continueSavedKingdom);
 const btnLb = document.getElementById("btn-leaderboard");
 if (btnLb) btnLb.addEventListener("click", openLeaderboardWithGate);
 const btnInstr = document.getElementById("btn-instructions");
-if (btnInstr) btnInstr.addEventListener("click", () => showScreen("screen-instructions"));
+if (btnInstr) btnInstr.addEventListener("click", function () { showScreen("screen-instructions"); });
 const btnSettings = document.getElementById("btn-settings");
-if (btnSettings) btnSettings.addEventListener("click", () => showScreen("screen-settings"));
+if (btnSettings) btnSettings.addEventListener("click", function () { showScreen("screen-settings"); });
 const backIds = ["btn-lb-back", "btn-instr-back", "btn-settings-back", "btn-gameover-menu", "btn-play-menu"];
-backIds.forEach((id) => {
+backIds.forEach(function (id) {
 const btn = document.getElementById(id);
 if (btn) {
-btn.addEventListener("click", () => {
+btn.addEventListener("click", function () {
 if (typeof persistSaveGame === "function" && game && !game.gameOver) persistSaveGame();
 resetRealmChatSession();
 refreshMainMenuButtons();
@@ -688,23 +680,23 @@ if (typeof startMenuMusic === "function") startMenuMusic();
 });
 const btnPause = document.getElementById("btn-pause");
 if (btnPause) {
-btnPause.addEventListener("click", () => {
+btnPause.addEventListener("click", function () {
 isPaused = !isPaused;
 btnPause.textContent = isPaused ? "▶ Resume" : "⏸ Pause";
 const pauseModal = document.getElementById("modal-pause");
 if (pauseModal) pauseModal.classList.toggle("hidden", !isPaused);
 });
 }
-document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach((tab) => {
-tab.addEventListener("click", () => {
-document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach((t) => t.classList.remove("active"));
+document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (tab) {
+tab.addEventListener("click", function () {
+document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (t) { t.classList.remove("active"); });
 tab.classList.add("active");
 renderLeaderboardScreen(tab.dataset.cat || "days");
 });
 });
 const btnClaimSubmit = document.getElementById("btn-claim-submit");
 if (btnClaimSubmit) {
-btnClaimSubmit.addEventListener("click", async () => {
+btnClaimSubmit.addEventListener("click", async function () {
 const input = document.getElementById("input-claim-name");
 const errEl = document.getElementById("claim-error-msg");
 const rawName = input ? input.value.trim() : "";
@@ -728,7 +720,7 @@ renderLeaderboardScreen("days");
 }
 const btnClaimCancel = document.getElementById("btn-claim-cancel");
 if (btnClaimCancel) {
-btnClaimCancel.addEventListener("click", () => {
+btnClaimCancel.addEventListener("click", function () {
 const gateModal = document.getElementById("modal-claim-name");
 if (gateModal) gateModal.classList.add("hidden");
 });
@@ -738,10 +730,10 @@ if (btnSendRaid && typeof startAnimatedCampRaid === "function") {
 btnSendRaid.addEventListener("click", startAnimatedCampRaid);
 }
 const closeIds = ["btn-close-raid-report", "btn-close-offline", "btn-close-neighbor", "btn-close-camp", "btn-close-merchant"];
-closeIds.forEach((id) => {
+closeIds.forEach(function (id) {
 const btn = document.getElementById(id);
 if (btn) {
-btn.addEventListener("click", () => {
+btn.addEventListener("click", function () {
 const modal = btn.closest(".modal-overlay, .modal");
 if (modal) modal.classList.add("hidden");
 });
@@ -749,7 +741,7 @@ if (modal) modal.classList.add("hidden");
 });
 }
 if (document.readyState === "loading") {
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", function () {
 if (typeof loadSettings === "function") loadSettings();
 if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
 bindAllUIEvents();
