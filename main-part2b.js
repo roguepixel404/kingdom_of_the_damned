@@ -122,6 +122,7 @@ function updateSimulation(dt) {
     if (game.phaseTimer <= 0 && (!game.enemies || game.enemies.length === 0)) {
       game.isNight = false;
       game.currentHordeMight = 0;
+      game.initialHordeMight = 0;
       game.phaseTimer = typeof DAY_DURATION !== "undefined" ? DAY_DURATION : 600;
       game.day += 1;
 
@@ -300,18 +301,39 @@ function updatePopulationAndCamps(dt) {
 
 function startNightWave() {
   const curMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 100;
+  // Never-decreasing floor: always scales from at least Peak Might
   const effectiveMight = Math.max(curMight, game.peakMight || 0, 120);
   game.peakMight = Math.max(game.peakMight || 0, effectiveMight);
 
   const isBossNight = game.day >= 5 && game.day % 5 === 0;
-  const targetHordeMight = Math.max(85, Math.round(effectiveMight * (isBossNight ? 0.82 : 0.74)));
+  // Zombie horde spawns at exactly 50% of effective Peak Might (60% on Boss Nights)
+  const ratio = isBossNight ? 0.60 : 0.50;
+  const targetHordeMight = Math.max(50, Math.round(effectiveMight * ratio));
+  game.initialHordeMight = targetHordeMight;
   game.currentHordeMight = targetHordeMight;
 
-  const count = Math.min(85, Math.max(6, Math.floor(6 + game.day * 2.2 + Math.sqrt(targetHordeMight) * 0.35)));
-  const perEnemyMight = targetHordeMight / count;
+  const count = Math.min(85, Math.max(6, Math.floor(6 + game.day * 2.0 + Math.sqrt(targetHordeMight) * 0.25)));
 
-  const baseHp = Math.max(24, Math.round(16 + perEnemyMight * 1.35 + Math.pow(game.day, 1.3) * 5));
-  const baseDmg = Math.max(1.2, Number((1.1 + perEnemyMight * 0.042 + Math.pow(game.day, 1.1) * 0.35).toFixed(1)));
+  // Scale zombie HP and DPS proportionally to your real combat output so 50% Horde Might feels like a true 50% power match
+  const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
+  const soldierDps = (game.soldiers || 0) * stats.dmg + 2;
+  const wallTierInfo = typeof getWallTierInfo === "function" ? getWallTierInfo(game.wallIndex) : { maxHp: 250 };
+  const wallMaxHp = wallTierInfo.maxHp || 250;
+
+  // Target total horde HP takes ~18-24 seconds of your current DPS to clear, scaled by 50% ratio
+  const totalWaveHp = Math.max(
+    count * 24,
+    Math.round(soldierDps * 22 * (effectiveMight / Math.max(100, curMight)) * ratio)
+  );
+  const weightSum = isBossNight ? (count - 1) + 3.8 : count;
+  const baseHp = Math.max(24, Math.round(totalWaveHp / weightSum));
+
+  // Target total horde DPS deals ~35-45% of your Wall HP over the fight if uncontested, scaled by ratio
+  const totalWaveWallDps = Math.max(
+    count * 1.2,
+    (wallMaxHp * 0.025) * (effectiveMight / Math.max(100, curMight)) * ratio
+  );
+  const baseDmg = Math.max(1.2, Number((totalWaveWallDps / (weightSum * 0.26)).toFixed(1)));
 
   game.enemies = [];
   for (let i = 0; i < count; i++) {
@@ -333,14 +355,29 @@ function startNightWave() {
   if (typeof playZombieGroanSfx === "function") playZombieGroanSfx();
   if (typeof addLog === "function") {
     addLog(
-      "🌙 Night falls! " + count + " undead (⚔️ " + targetHordeMight.toLocaleString() + " Horde Might) attack! Remaining Might edge: " + edgeStr,
+      "🌙 Night falls! " + count + " undead (⚔️ " + targetHordeMight.toLocaleString() + " Horde Might — 50% scale) attack! Remaining Might: " + edgeStr,
       "bad"
     );
   }
 }
 
 function updateNightCombat(dt) {
-  if (!game.enemies || game.enemies.length === 0) return;
+  if (!game.enemies || game.enemies.length === 0) {
+    game.currentHordeMight = 0;
+    return;
+  }
+
+  // Update live remaining Horde Might proportional to remaining enemy HP
+  let totalCurHp = 0;
+  let totalMaxHp = 0;
+  for (const e of game.enemies) {
+    totalCurHp += Math.max(0, e.hp || 0);
+    totalMaxHp += Math.max(1, e.maxHp || 1);
+  }
+  if ((game.initialHordeMight || 0) > 0 && totalMaxHp > 0) {
+    game.currentHordeMight = Math.max(1, Math.round(game.initialHordeMight * (totalCurHp / totalMaxHp)));
+  }
+
   const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
   const soldierDps = (game.soldiers || 0) * stats.dmg;
   const totalDps = (soldierDps + 2) * dt;
@@ -351,6 +388,9 @@ function updateNightCombat(dt) {
     game.enemiesDefeated = (game.enemiesDefeated || 0) + 1;
     if (target.isBoss) {
       game.bossesDefeated = (game.bossesDefeated || 0) + 1;
+    }
+    if (game.enemies.length === 0) {
+      game.currentHordeMight = 0;
     }
   }
   let hordeDmg = 0;
