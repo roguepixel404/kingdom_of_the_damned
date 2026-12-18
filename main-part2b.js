@@ -200,6 +200,29 @@ function updateEconomyAndSpoilage(dt) {
       res.meals = Math.min(220, (res.meals || 0) + cooked * 1.45);
     }
 
+    // Train the workers you explicitly employed at the Training Camp (never touches Idle civilians!)
+    if (game.campBuilt && (w.camp || 0) > 0 && res.meals >= 15 && res.iron >= 5) {
+      game.trainTimer = (game.trainTimer || 0) + (w.camp || 0) * (1 + ((lv.camp || 1) - 1) * 0.25) * rally.train * dt;
+      if (game.trainTimer >= 12) {
+        game.trainTimer = 0;
+        res.meals -= 15;
+        res.iron -= 5;
+        w.camp = Math.max(0, (w.camp || 0) - 1);
+        game.civilians = Math.max(0, (game.civilians || 0) - 1);
+        game.soldiers += 1;
+        if (typeof addLog === "function") {
+          addLog("⚔️ A Training Camp trainee graduated into a Soldier! (" + w.camp + " left in camp)", "good");
+        }
+        if (typeof spawnFloatingText === "function" && typeof getWallBounds === "function") {
+          const wb = getWallBounds();
+          spawnFloatingText(wb.x + 70, wb.cy - 18, "+1 Soldier Trained!", "#86efac");
+        }
+        if (typeof buildRightSidebarDOM === "function") buildRightSidebarDOM();
+        if (typeof buildLeftSidebarDOM === "function") buildLeftSidebarDOM();
+        if (typeof updateTopHUD === "function") updateTopHUD();
+      }
+    }
+
     const wallTierObj = typeof getWallTierInfo === "function" ? getWallTierInfo(game.wallIndex) : (WALL_TIERS[game.wallIndex] || WALL_TIERS[0]);
     const wallMax = wallTierObj.maxHp;
     if (game.smithBuilt && (w.smith || 0) > 0 && game.wallHp < wallMax) {
