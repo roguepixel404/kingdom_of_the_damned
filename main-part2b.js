@@ -269,15 +269,15 @@ function updatePopulationAndCamps(dt) {
 }
 
 function startNightWave() {
-  const count = Math.floor(2 + game.day * 1.6);
-  const baseHp = 12 + Math.pow(game.day, 1.35) * 6;
-  const baseDmg = 1.2 + Math.pow(game.day, 1.2) * 0.6;
+  const count = Math.floor(6 + game.day * 2.8 + Math.pow(game.day, 1.25));
+  const baseHp = 24 + Math.pow(game.day, 1.45) * 9;
+  const baseDmg = 1.4 + Math.pow(game.day, 1.22) * 0.65;
 
   game.enemies = [];
   for (let i = 0; i < count; i++) {
-    const isBoss = game.day % 5 === 0 && i === 0;
-    const hp = Math.round(isBoss ? baseHp * 3.5 : baseHp);
-    const dmg = Number((isBoss ? baseDmg * 2.2 : baseDmg).toFixed(1));
+    const isBoss = game.day >= 5 && game.day % 5 === 0 && i === 0;
+    const hp = Math.round(isBoss ? baseHp * 4.2 : baseHp);
+    const dmg = Number((isBoss ? baseDmg * 2.4 : baseDmg).toFixed(1));
     game.enemies.push({
       id: i,
       hp: hp,
@@ -289,7 +289,7 @@ function startNightWave() {
   }
   if (typeof playZombieGroanSfx === "function") playZombieGroanSfx();
   if (typeof addLog === "function") {
-    addLog("Night falls! " + count + " undead approach the perimeter wall!", "bad");
+    addLog("Night falls! " + count + " undead surge toward your perimeter wall!", "bad");
   }
 }
 
