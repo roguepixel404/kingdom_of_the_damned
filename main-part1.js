@@ -15,8 +15,39 @@ const IN_GAME_SONGS = [
   "song10.mp3"
 ];
 
+const MUSIC_PROGRESS_KEY = "kotd_music_progress_v1";
+
+function loadSavedMusicProgress() {
+  try {
+    const raw = localStorage.getItem(MUSIC_PROGRESS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        songIndex: Math.max(0, Number(parsed.songIndex) || 0),
+        songTime: Math.max(0, Number(parsed.songTime) || 0)
+      };
+    }
+  } catch (e) {}
+  return { songIndex: 0, songTime: 0 };
+}
+
+window.saveMusicProgress = function (overrideIndex, overrideTime) {
+  const playlistAudio = document.getElementById("game-playlist");
+  const idx = typeof overrideIndex === "number" ? overrideIndex : musicState.songIndex;
+  const time = typeof overrideTime === "number"
+    ? overrideTime
+    : (playlistAudio && !isNaN(playlistAudio.currentTime) ? playlistAudio.currentTime : 0);
+  musicState.songIndex = idx;
+  musicState.pendingSeekTime = time;
+  try {
+    localStorage.setItem(MUSIC_PROGRESS_KEY, JSON.stringify({ songIndex: idx, songTime: time }));
+  } catch (e) {}
+};
+
+const _initMusic = loadSavedMusicProgress();
 const musicState = {
-  songIndex: 0,
+  songIndex: _initMusic.songIndex,
+  pendingSeekTime: _initMusic.songTime,
   playlistBound: false
 };
 
@@ -112,8 +143,24 @@ function resumeDayTrack() {
 
   if (!musicState.playlistBound) {
     musicState.playlistBound = true;
+
+    playlistAudio.addEventListener("loadedmetadata", function () {
+      if (musicState.pendingSeekTime > 0 && playlistAudio.duration && musicState.pendingSeekTime < playlistAudio.duration - 1) {
+        playlistAudio.currentTime = musicState.pendingSeekTime;
+      }
+      musicState.pendingSeekTime = 0;
+    });
+
+    playlistAudio.addEventListener("timeupdate", function () {
+      if (!playlistAudio.paused && Math.floor(playlistAudio.currentTime) % 5 === 0) {
+        window.saveMusicProgress(musicState.songIndex, playlistAudio.currentTime);
+      }
+    });
+
     playlistAudio.addEventListener("ended", function () {
       musicState.songIndex = (musicState.songIndex + 1) % songs.length;
+      musicState.pendingSeekTime = 0;
+      window.saveMusicProgress(musicState.songIndex, 0);
       playlistAudio.src = songs[musicState.songIndex];
       playlistAudio.loop = false;
       applyAudioVolumes();
@@ -164,6 +211,7 @@ function startInGameMusic() {
     resumeDayTrack();
   }
 }
+
 function playTone(freq, endFreq, duration, type, gainScale) {
   const vol = getEffectiveSfxVolume();
   if (vol <= 0) return;
@@ -265,6 +313,6 @@ function showScreen(screenId) {
   const target = document.getElementById(screenId);
   if (target) {
     target.classList.remove("hidden");
-    target.classList.add("active");
-  }
+target.classList.add("active");
+}
 }
