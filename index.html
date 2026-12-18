@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kingdom of the Damned</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
-  <link rel="stylesheet" href="style.css?v=17" />
+  <link rel="stylesheet" href="style.css?v=18" />
   <style>
     html, body {
       margin: 0;
@@ -160,10 +160,10 @@
   <audio id="theme-song" src="themesong.mp3" preload="auto"></audio>
   <audio id="game-playlist" preload="auto"></audio>
   <audio id="night-song" src="night.mp3" preload="auto"></audio>
+  <audio id="boss-night-song" src="bossnight.mp3" preload="auto"></audio>
 
   <!-- TITLE SCREEN -->
-    <section id="screen-title" class="screen active" onclick="this.classList.remove('active'); this.classList.add('hidden'); const m=document.getElementById('screen-menu'); if(m){m.classList.remove('hidden'); m.classList.add('active');} if(typeof refreshMainMenuButtons==='function') refreshMainMenuButtons(); if(typeof startMenuMusic==='function') startMenuMusic();">
-
+  <section id="screen-title" class="screen active" onclick="this.classList.remove('active'); this.classList.add('hidden'); const m=document.getElementById('screen-menu'); if(m){m.classList.remove('hidden'); m.classList.add('active');} if(typeof refreshMainMenuButtons==='function') refreshMainMenuButtons(); if(typeof startMenuMusic==='function') startMenuMusic();">
     <div style="text-align:center; cursor:pointer; user-select:none;">
       <div style="font-size:14px; letter-spacing:4px; color:#c99a45; margin-bottom:10px;">SURVIVE THE ENDLESS NIGHT</div>
       <h1 style="font-size:46px; margin:0 0 18px; color:#f7d788; text-shadow:0 4px 20px rgba(0,0,0,0.9);">KINGDOM OF THE DAMNED</h1>
@@ -194,7 +194,7 @@
         <span id="hud-day" style="font-weight:700; color:#f7d788;">Day 1</span>
         <span><span id="hud-phase-icon">☀️</span> <span id="hud-phase-text" style="color:#8fd3ff;">DAYLIGHT</span></span>
         <span id="hud-timer" style="color:#cbd5e1;">10:00</span>
-        <span id="hud-boss-warning" class="hidden" style="color:#f87171; font-weight:700;">⚠️ BOSS NIGHT</span>
+        <span id="hud-boss-warning" class="hidden" style="display:none; color:#f87171; font-weight:700;">⚠️ BOSS NIGHT</span>
         <span>👥 <span id="hud-pop">5/8 (0👶)</span></span>
         <span>🧱 <span id="hud-wall-tier">Wood</span>: <span id="hud-wall-hp">100/100</span></span>
         <span id="hud-happiness" class="happiness-pill happy-high" title="Kingdom Happiness multiplies all workstation production rates!">😊 80%</span>
@@ -271,7 +271,7 @@
         <li><strong>Daylight:</strong> Assign villagers to Lumberjack, Mine, Butcher, Kitchen, and Blacksmith to gather resources and cook Meals before Raw Meat spoils.</li>
         <li><strong>Nightfall:</strong> Villagers shelter inside homes while Zombies attack your walls. Train Soldiers, equip stronger Armor, and build Watchtowers to hold the line.</li>
         <li><strong>Wall Upgrades:</strong> Upgrading your Wall increases defense and expands your courtyard space by +100% per tier.</li>
-        <li><strong>Infinite Telescope:</strong> Upgrade your Telescope infinitely to zoom further into the wilderness, discover richer Abandoned Camps, and spot online friends' kingdoms!</li>
+        <li><strong>Infinite Telescope:</strong> Upgrade your Telescope infinitely and click it in your kingdom to zoom out across the wilderness, discover Abandoned Camps, and spot online friends!</li>
       </ul>
       <button id="btn-instr-back" class="menu-btn">← Back to Menu</button>
     </div>
@@ -410,7 +410,7 @@
         s.musicMuted = s.musicVolume === 0;
       } else if (type === "musicMute") {
         s.musicMuted = !s.musicMuted;
-if (!s.musicMuted && s.musicVolume === 0) s.musicVolume = 0.7;
+        if (!s.musicMuted && s.musicVolume === 0) s.musicVolume = 0.7;
 } else if (type === "sfxVol") {
 s.sfxVolume = Math.max(0, Math.min(1, Number(val) / 100));
 s.sfxMuted = s.sfxVolume === 0;
@@ -426,12 +426,13 @@ if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
 };
   </script>
 
-  <script src="data-part1.js?v=17"></script>
-  <script src="data-part2.js?v=17"></script>
-  <script src="render-part1.js?v=17"></script>
-  <script src="render-part2.js?v=17"></script>
-  <script src="main-part1.js?v=17"></script>
-  <script src="main-part2a.js?v=17"></script>
-  <script src="main-part2b.js?v=17"></script>
+  <script src="data-part1.js?v=18"></script>
+  <script src="data-part2.js?v=18"></script>
+  <script src="render-part1.js?v=18"></script>
+  <script src="render-part2.js?v=18"></script>
+  <script src="main-part1.js?v=18"></script>
+  <script src="main-part2a.js?v=18"></script>
+  <script src="main-part2b.js?v=18"></script>
 </body>
 </html>
+
