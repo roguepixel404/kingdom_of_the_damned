@@ -300,19 +300,16 @@ function updatePopulationAndCamps(dt) {
 
 function startNightWave() {
   const curMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 100;
-  // Ratchet: peakMight never drops even if soldiers/boosts are lost
   const effectiveMight = Math.max(curMight, game.peakMight || 0, 120);
   game.peakMight = Math.max(game.peakMight || 0, effectiveMight);
 
   const isBossNight = game.day >= 5 && game.day % 5 === 0;
-  // Horde scales to 74% of Peak Might (82% on Boss Nights) so it's always beatable with room to rebuild
   const targetHordeMight = Math.max(85, Math.round(effectiveMight * (isBossNight ? 0.82 : 0.74)));
   game.currentHordeMight = targetHordeMight;
 
   const count = Math.min(85, Math.max(6, Math.floor(6 + game.day * 2.2 + Math.sqrt(targetHordeMight) * 0.35)));
   const perEnemyMight = targetHordeMight / count;
 
-  // Convert enemy Might budget into fair HP & wall damage so you have ~10m to rebuild next day
   const baseHp = Math.max(24, Math.round(16 + perEnemyMight * 1.35 + Math.pow(game.day, 1.3) * 5));
   const baseDmg = Math.max(1.2, Number((1.1 + perEnemyMight * 0.042 + Math.pow(game.day, 1.1) * 0.35).toFixed(1)));
 
@@ -578,17 +575,18 @@ function continueSavedKingdom() {
 }
 
 function ensureMightLeaderboardTab() {
-  const tabsWrap = document.querySelector(".lb-tabs");
+  const existingTab = document.querySelector('#screen-leaderboard [data-cat="days"], .lb-tabs button, .btn-lb-tab, .lb-tab');
+  const tabsWrap = existingTab ? existingTab.parentElement : (document.querySelector(".lb-tabs") || document.querySelector(".lb-controls"));
   if (!tabsWrap) return;
   if (tabsWrap.querySelector('[data-cat="might"]')) return;
 
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "btn-lb-tab";
+  btn.className = existingTab ? existingTab.className.replace(/active/g, "").trim() : "btn-lb-tab";
   btn.dataset.cat = "might";
   btn.textContent = "⚔️ Kingdom Might";
   btn.addEventListener("click", function () {
-    document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (t) { t.classList.remove("active"); });
+    document.querySelectorAll(".lb-tab, .btn-lb-tab, [data-cat]").forEach(function (t) { t.classList.remove("active"); });
     btn.classList.add("active");
     renderLeaderboardScreen("might");
   });
@@ -744,7 +742,6 @@ function setupCustomHoverTooltips() {
     }
   });
 
-  // Dynamic tooltip for the Might pill (delegated via document mouseover so it works even after dynamic insertion)
   document.addEventListener("mouseover", function (e) {
     const mightPill = e.target && e.target.closest ? e.target.closest("#hud-might") : null;
     if (mightPill && !mightPill._hasCustomTip) {
