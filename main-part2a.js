@@ -504,7 +504,7 @@ function tickActiveCampRaid(dt) {
     return;
   }
 
-  if (raid.phase === "fighting") {
+   if (raid.phase === "fighting") {
     raid.combatTimer += dt;
     if (raid.combatTimer >= 0.75) {
       raid.combatTimer = 0;
@@ -512,59 +512,69 @@ function tickActiveCampRaid(dt) {
       const totalDps = game.soldiers * stats.dmg;
 
       camp.zombieHp = Math.max(0, (camp.zombieHp || 100) - totalDps);
-if (typeof spawnFloatingText === "function") {
-spawnFloatingText(camp.x, camp.y - 24, -${Math.round(totalDps)}, "#fbbf24");
+      if (typeof spawnFloatingText === "function") {
+        spawnFloatingText(camp.x, camp.y - 24, "-" + Math.round(totalDps), "#fbbf24");
+      }
+
+      const mitigation = Math.max(0.25, 1 - (game.armorIndex || 0) * 0.14);
+      if (Math.random() < 0.25 * mitigation && camp.zombieHp > 0) {
+        game.soldiers = Math.max(0, game.soldiers - 1);
+        raid.casualties += 1;
+        if (typeof spawnFloatingText === "function") {
+          spawnFloatingText(camp.x + 12, camp.y - 10, "-1 Soldier", "#f87171");
+        }
+      }
+
+      if (camp.zombieHp <= 0) {
+        camp.cleared = true;
+        game.enemiesDefeated = (game.enemiesDefeated || 0) + (camp.enemies || 4);
+
+        const lootLines = [];
+        for (const [res, amt] of Object.entries(camp.loot || {})) {
+          if (amt > 0) {
+            game.resources[res] = (game.resources[res] || 0) + amt;
+            lootLines.push(formatCostStr({ [res]: amt }));
+          }
+        }
+
+        if (camp.survivors > 0) {
+          const space = Math.max(0, getMaxPop() - getTotalPop());
+          const rescued = Math.min(space, camp.survivors);
+          if (rescued > 0) {
+            game.civilians += rescued;
+            lootLines.push("🧑 +" + rescued + " Rescued Survivor(s)");
+          }
+        }
+
+        showRaidReportPopup(camp.name, lootLines, raid.casualties);
+        addLog("🏆 Cleared " + camp.name + "! Scavenged " + lootLines.join(", ") + ".", "good");
+        game.activeRaid = null;
+        updateTopHUD();
+        buildRightSidebarDOM();
+        buildLeftSidebarDOM();
+      }
+    }
+  }
 }
-const mitigation = Math.max(0.25, 1 - (game.armorIndex || 0) * 0.14);
-if (Math.random() < 0.25 * mitigation && camp.zombieHp > 0) {
-game.soldiers = Math.max(0, game.soldiers - 1);
-raid.casualties += 1;
-if (typeof spawnFloatingText === "function") {
-spawnFloatingText(camp.x + 12, camp.y - 10, -1 Soldier, "#f87171");
-}
-}
-if (camp.zombieHp <= 0) {
-camp.cleared = true;
-game.enemiesDefeated = (game.enemiesDefeated || 0) + (camp.enemies || 4);
-const lootLines = [];
-for (const [res, amt] of Object.entries(camp.loot || {})) {
-if (amt > 0) {
-game.resources[res] = (game.resources[res] || 0) + amt;
-lootLines.push(formatCostStr({ [res]: amt }));
-}
-}
-if (camp.survivors > 0) {
-const space = Math.max(0, getMaxPop() - getTotalPop());
-const rescued = Math.min(space, camp.survivors);
-if (rescued > 0) {
-game.civilians += rescued;
-lootLines.push(🧑 +${rescued} Rescued Survivor(s));
-}
-}
-showRaidReportPopup(camp.name, lootLines, raid.casualties);
-addLog(🏆 Cleared ${camp.name}! Scavenged ${lootLines.join(", ")}., "good");
-game.activeRaid = null;
-updateTopHUD();
-buildRightSidebarDOM();
-buildLeftSidebarDOM();
-}
-}
-}
-}
+
 function showRaidReportPopup(campName, lootLines, casualties) {
-const modal = document.getElementById("modal-raid-report") || document.getElementById("modal-camp");
-const msg = document.getElementById("raid-report-msg");
-const list = document.getElementById("raid-report-loot");
-if (!modal || !msg || !list) return;
-msg.textContent = Your soldiers scavenged ${campName} and got the following loot:;
-list.innerHTML = lootLines.length > 0
-? lootLines.map((line) => <div class="raid-loot-item">✨ ${line}</div>).join("")
-: <div class="raid-loot-item">No usable supplies remained in the ruins.</div>;
-if (casualties > 0) {
-list.innerHTML += <div class="raid-loot-item" style="color:#f87171;margin-top:6px;">💀 Casualties: ${casualties} Soldier(s) fell in battle.</div>;
+  const modal = document.getElementById("modal-raid-report") || document.getElementById("modal-camp");
+  const msg = document.getElementById("raid-report-msg");
+  const list = document.getElementById("raid-report-loot");
+  if (!modal || !msg || !list) return;
+
+  msg.textContent = "Your soldiers scavenged " + campName + " and got the following loot:";
+  list.innerHTML = lootLines.length > 0
+    ? lootLines.map(function (line) { return '<div class="raid-loot-item">✨ ' + line + "</div>"; }).join("")
+    : '<div class="raid-loot-item">No usable supplies remained in the ruins.</div>';
+
+  if (casualties > 0) {
+    list.innerHTML += '<div class="raid-loot-item" style="color:#f87171;margin-top:6px;">💀 Casualties: ' + casualties + " Soldier(s) fell in battle.</div>";
+  }
+
+  modal.classList.remove("hidden");
 }
-modal.classList.remove("hidden");
-}
+
 function openNeighborInspectModal(neighbor) {
   if (!neighbor) return;
   const info = typeof getWallTierInfo === "function"
@@ -573,7 +583,7 @@ function openNeighborInspectModal(neighbor) {
   const wallTier = info ? info.tier : "Wood";
   const statusStr = neighbor.is_night ? "🌙 Night" : "☀️ Day";
   addLog(
-    "🏰 Allied Kingdom \"" + neighbor.name + "\" — Day " + neighbor.day + " | " + wallTier + " Wall | Pop: " + neighbor.pop + " | Soldiers: " + neighbor.soldiers + " | Towers: " + neighbor.towers + " (" + statusStr + ")",
+    '🏰 Allied Kingdom "' + neighbor.name + '" — Day ' + neighbor.day + " | " + wallTier + " Wall | Pop: " + neighbor.pop + " | Soldiers: " + neighbor.soldiers + " | Towers: " + neighbor.towers + " (" + statusStr + ")",
     "good"
   );
 }
