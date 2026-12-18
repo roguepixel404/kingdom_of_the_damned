@@ -1,5 +1,5 @@
 // ============================================================================
-// data-part1.js - Core Constants, Tiers, Infinite Scaling & Economy Helpers
+// data-part1.js - Core Constants, Tiers, Might System, Rebuild Rally & Economy
 // ============================================================================
 
 const SUPABASE_URL = "https://ykqysczfjdgmknmtpajw.supabase.co";
@@ -81,6 +81,8 @@ function defaultGameState() {
     babies: 0,
     babyGrowList: [],
     peakPop: 5,
+    peakMight: 0,
+    currentHordeMight: 0,
     homes: 2,
     wallIndex: 0,
     wallHp: WALL_TIERS[0].maxHp,
@@ -137,6 +139,7 @@ function defaultGameState() {
     savedAt: Date.now()
   };
 }
+
 function getTotalPop() {
   if (!game) return 5;
   return (game.civilians || 0) + (game.soldiers || 0) + (game.babies || 0);
@@ -192,8 +195,15 @@ function getArmorTierInfo(idx) {
 }
 
 function getSoldierStats() {
-  const idx = game ? game.armorIndex || 0 : 0;
-  return getArmorTierInfo(idx);
+  const armor = getArmorTierInfo(game ? game.armorIndex || 0 : 0);
+  const smithLv = game && game.levels ? (game.levels.smith || 1) : 1;
+  const smithWorkers = game && game.workers ? (game.workers.smith || 0) : 0;
+  const mult = 1 + (smithLv - 1) * 0.15 + smithWorkers * 0.05;
+  const baseDps = armor.dps || armor.dmg || 8;
+  return {
+    hp: armor.hp,
+    dmg: Number((baseDps * mult).toFixed(1))
+  };
 }
 
 function getTelescopeTierInfo(level) {
@@ -235,12 +245,103 @@ function calculateHappiness() {
   return Math.max(10, Math.min(100, Math.round(h)));
 }
 
+// ============================================================================
+// MIGHT & REBUILD RALLY SYSTEM
+// ============================================================================
+
+function getMightBreakdown() {
+  if (!game) {
+    return {
+      total: 0,
+      soldiers: 0,
+      armor: 0,
+      walls: 0,
+      towers: 0,
+      boosts: 0,
+      boostMult: 1
+    };
+  }
+
+  const soldiers = Math.max(0, Number(game.soldiers) || 0);
+  const armorIdx = Math.max(0, Number(game.armorIndex) || 0);
+  const sStats = getSoldierStats();
+
+  // Soldiers + Soldier Damage contribution
+  const soldierPower = soldiers * (sStats.dmg * 8 + sStats.hp * 0.6);
+
+  // Armor tier & Blacksmith forge bonus
+  const smithLv = (game.levels && game.levels.smith) || 1;
+  const armorPower = armorIdx * 120 + (game.smithBuilt ? smithLv * 45 : 0);
+
+  // Walls (tier + current structural HP)
+  const wallIdx = Math.max(0, Number(game.wallIndex) || 0);
+  const wallInfo = getWallTierInfo(wallIdx);
+  const wallHpRatio = Math.max(0.25, Math.min(1, (game.wallHp || wallInfo.maxHp) / Math.max(1, wallInfo.maxHp)));
+  const wallPower = (wallInfo.maxHp * 0.45 * wallHpRatio) + wallIdx * 150;
+
+  // Watchtowers (scaled with day damage & turret relic)
+  const towers = Math.max(0, Number(game.towers) || 0);
+  const turretRelicMult = game.relics && game.relics.turretCore ? 1.5 : 1.0;
+  const towerPower = towers * (140 + (game.day || 1) * 18) * turretRelicMult;
+
+  // Active Kingdom Boosts (Shrines, Nuclear Reactor, Relics, Efficiency)
+  const shrines = Math.max(0, Number(game.shrines) || 0);
+  const reactorActive = (game.reactorFuelTimer || 0) > 0;
+  const relicCount = game.relics ? Object.keys(game.relics).filter((k) => game.relics[k]).length : 0;
+  const baseSubTotal = soldierPower + armorPower + wallPower + towerPower;
+
+  let boostMult = 1 + shrines * 0.06 + relicCount * 0.12 + (reactorActive ? 0.35 : 0);
+  const flatBoosts = shrines * 65 + (reactorActive ? 350 : 0) + relicCount * 180;
+  const boostPower = baseSubTotal * (boostMult - 1) + flatBoosts;
+
+  const total = Math.max(0, Math.round(baseSubTotal + boostPower));
+
+  if (total > (game.peakMight || 0)) {
+    game.peakMight = total;
+  }
+
+  return {
+    total,
+    soldiers: Math.round(soldierPower),
+    armor: Math.round(armorPower),
+    walls: Math.round(wallPower),
+    towers: Math.round(towerPower),
+    boosts: Math.round(boostPower),
+    boostMult: Number(boostMult.toFixed(2))
+  };
+}
+
+function calculateKingdomMight() {
+  return getMightBreakdown().total;
+}
+
+function isRebuildRallyActive() {
+  if (!game || game.isNight) return false;
+  const current = calculateKingdomMight();
+  const peak = game.peakMight || 0;
+  return peak > 0 && current < peak;
+}
+
+function getRebuildRallyMult() {
+  if (!isRebuildRallyActive()) {
+    return { active: false, gather: 1, train: 1, repair: 1, birth: 1 };
+  }
+  return {
+    active: true,
+    gather: 1.35,  // +35% resource gathering & cooking
+    train: 2.0,    // 2x faster Soldier training
+    repair: 2.0,   // 2x faster Blacksmith wall repairs
+    birth: 2.0     // 2x faster villager births & child growth
+  };
+}
+
 function getEfficiencyMult() {
   if (!game) return 1;
   const happyMult = 0.75 + (calculateHappiness() / 100) * 0.4;
   const relicMult = game.relics && game.relics.goldenSickle ? 1.25 : 1.0;
   const reactorMult = (game.reactorFuelTimer || 0) > 0 ? 1.35 : 1.0;
-  return Number((happyMult * relicMult * reactorMult).toFixed(2));
+  const rallyMult = getRebuildRallyMult().gather;
+  return Number((happyMult * relicMult * reactorMult * rallyMult).toFixed(2));
 }
 
 function getMineRatesPerSec(w, lv, eff) {
@@ -266,6 +367,7 @@ function getBuildingRateSummary(key) {
   const w = (game.workers && game.workers[key]) || 0;
   const lv = (game.levels && game.levels[key]) || 1;
   const eff = getEfficiencyMult();
+  const rally = getRebuildRallyMult();
 
   if (key === "lumberjack") {
     const rate = (w * 0.25 * (1 + (lv - 1) * 0.25) * eff).toFixed(2);
@@ -293,11 +395,12 @@ function getBuildingRateSummary(key) {
     return `+${rate} Meals/s (1.45x yield, soft cap: 220)`;
   }
   if (key === "camp") {
-    return w > 0 ? `Auto-training Soldiers (15 Meals + 5 Iron)` : `Assign workers to auto-train Soldiers`;
+    const speedTag = rally.active ? " [2x Rebuild Surge]" : "";
+    return w > 0 ? `Auto-training Soldiers (15 Meals + 5 Iron)${speedTag}` : `Assign workers to auto-train Soldiers`;
   }
   if (key === "smith") {
-    const rep = (w * (0.6 + lv * 0.25)).toFixed(2);
-    return `Repairs +${rep} Wall HP/s`;
+    const rep = (w * (0.6 + lv * 0.25) * rally.repair).toFixed(2);
+    return `Repairs +${rep} Wall HP/s${rally.active ? " (2x Surge)" : ""}`;
   }
   return "";
 }

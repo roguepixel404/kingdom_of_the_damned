@@ -1,5 +1,5 @@
 // ============================================================================
-// data-part2.js - Save/Load, Offline Earnings, Login/Sign-Up (Name + Password) & Realm Chat
+// data-part2.js - Save/Load, Offline Earnings, Login/Sign-Up (Might Sync) & Realm Chat
 // ============================================================================
 
 window.SUPABASE_URL = window.SUPABASE_URL || (typeof SUPABASE_URL !== "undefined" ? SUPABASE_URL : "https://ykqysczfjdgmknmtpajw.supabase.co");
@@ -33,7 +33,8 @@ function loadLeaderboardData() {
     bestDays: 1,
     bestEnemies: 0,
     bestBosses: 0,
-    bestPop: 5
+    bestPop: 5,
+    bestMight: 0
   };
   try {
     const raw = localStorage.getItem(window.LB_LOCAL_KEY);
@@ -62,7 +63,8 @@ function logoutRulerAccount() {
       bestDays: 1,
       bestEnemies: 0,
       bestBosses: 0,
-      bestPop: 5
+      bestPop: 5,
+      bestMight: 0
     });
   } catch (e) {}
 }
@@ -70,6 +72,8 @@ function logoutRulerAccount() {
 function persistSaveGame() {
   if (!game || game.gameOver) return;
   try {
+    const currentMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : (game.peakMight || 0);
+    game.peakMight = Math.max(game.peakMight || 0, currentMight);
     const snapshot = {
       ...game,
       savedAt: Date.now()
@@ -162,7 +166,7 @@ async function upsertTableByPlayerId(tableName, playerId, payload) {
   });
 }
 
-// Unified Login / Sign-Up with Ruler Name + Password (no password restrictions)
+// Unified Login / Sign-Up with Ruler Name + Password
 async function loginOrRegisterRuler(rawName, rawPassword) {
   const clean = String(rawName || "").replace(/\s+/g, " ").trim();
   const pass = String(rawPassword ?? "");
@@ -217,13 +221,14 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
       lb.bestEnemies = Math.max(lb.bestEnemies || 0, Number(existing.enemies) || 0);
       lb.bestBosses = Math.max(lb.bestBosses || 0, Number(existing.bosses) || 0);
       lb.bestPop = Math.max(lb.bestPop || 5, Number(existing.pop) || 5);
+      lb.bestMight = Math.max(lb.bestMight || 0, Number(existing.might) || 0);
       saveLeaderboardData(lb);
 
       await syncOnlineKingdomPresence();
       return { ok: true, mode: "login" };
     }
 
-    // New Ruler account registration (includes username_key + bigint updated_at)
+    const currentMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 0;
     const myId = lb.playerId || getOrCreatePlayerId();
     const newPayload = {
       player_id: myId,
@@ -234,6 +239,7 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
       enemies: Math.max(lb.bestEnemies || 0, game ? game.enemiesDefeated || 0 : 0),
       bosses: Math.max(lb.bestBosses || 0, game ? game.bossesDefeated || 0 : 0),
       pop: Math.max(lb.bestPop || 5, game ? game.peakPop || 5 : 5),
+      might: Math.max(lb.bestMight || 0, game ? Math.max(game.peakMight || 0, currentMight) : currentMight),
       updated_at: Date.now()
     };
 
@@ -270,10 +276,14 @@ async function claimUniqueUsername(rawName, rawPassword = "") {
 function recordRunToLeaderboard(isGameOver = false) {
   if (!game) return;
   const lb = loadLeaderboardData();
+  const currentMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 0;
+  const peakMight = Math.max(game.peakMight || 0, currentMight);
+
   lb.bestDays = Math.max(lb.bestDays || 1, game.day || 1);
   lb.bestEnemies = Math.max(lb.bestEnemies || 0, game.enemiesDefeated || 0);
   lb.bestBosses = Math.max(lb.bestBosses || 0, game.bossesDefeated || 0);
   lb.bestPop = Math.max(lb.bestPop || 5, game.peakPop || getTotalPop());
+  lb.bestMight = Math.max(lb.bestMight || 0, peakMight);
   saveLeaderboardData(lb);
 
   if (isGameOver) {
@@ -285,7 +295,10 @@ async function syncLeaderboardToCloud() {
   const lb = loadLeaderboardData();
   if (!lb.playerName || !lb.nameClaimed) return;
 
+  const currentMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 0;
+  const peakMight = Math.max(game ? game.peakMight || 0 : 0, currentMight);
   const myId = lb.playerId || getOrCreatePlayerId();
+
   const payload = {
     player_id: myId,
     username_key: String(lb.playerName).trim().toLowerCase(),
@@ -294,6 +307,7 @@ async function syncLeaderboardToCloud() {
     enemies: Math.max(lb.bestEnemies || 0, game ? game.enemiesDefeated || 0 : 0),
     bosses: Math.max(lb.bestBosses || 0, game ? game.bossesDefeated || 0 : 0),
     pop: Math.max(lb.bestPop || 5, game ? game.peakPop || 5 : 5),
+    might: Math.max(lb.bestMight || 0, peakMight),
     updated_at: Date.now()
   };
 
@@ -303,11 +317,11 @@ async function syncLeaderboardToCloud() {
 }
 
 async function fetchGlobalLeaderboard(orderByCol = "days") {
-  const allowedCols = ["days", "enemies", "bosses", "pop"];
+  const allowedCols = ["days", "enemies", "bosses", "pop", "might"];
   const col = allowedCols.includes(orderByCol) ? orderByCol : "days";
   try {
     const res = await fetch(
-      `${window.SUPABASE_URL}/rest/v1/leaderboard?select=player_id,name,days,enemies,bosses,pop,updated_at&order=${col}.desc&limit=50`,
+      `${window.SUPABASE_URL}/rest/v1/leaderboard?select=player_id,name,days,enemies,bosses,pop,might,updated_at&order=${col}.desc&limit=50`,
       {
         headers: {
           apikey: window.SUPABASE_ANON_KEY,
@@ -330,6 +344,7 @@ async function syncOnlineKingdomPresence() {
 
   const myId = lb.playerId || getOrCreatePlayerId();
   const nowMs = Date.now();
+  const currentMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 0;
 
   const payload = {
     player_id: myId,
@@ -340,6 +355,7 @@ async function syncOnlineKingdomPresence() {
     towers: game.towers || 0,
     pop: getTotalPop(),
     soldiers: game.soldiers || 0,
+    might: currentMight,
     is_night: Boolean(game.isNight),
     updated_at: nowMs
   };
@@ -386,7 +402,8 @@ async function syncOnlineKingdomPresence() {
           currentIds.add(p.player_id);
           if (window.hasInitialNeighborScan && !window.knownOnlinePlayerIds.has(p.player_id)) {
             if (typeof addLog === "function") {
-              addLog(`🌍 ${p.name || "A fellow Ruler"} joined the realm! (Day ${p.day || 1})`, "good");
+              const mStr = Number(p.might || 0).toLocaleString();
+              addLog(`🌍 ${p.name || "A fellow Ruler"} joined the realm! (Day ${p.day || 1} • ⚔️ ${mStr} Might)`, "good");
             }
           }
         });

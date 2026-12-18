@@ -102,9 +102,9 @@ function drawNeighborKingdoms() {
       playerId: n.player_id,
       data: n,
       x: left - 16,
-      y: top - 34,
+      y: top - 48,
       w: size + 32,
-      h: size + 58
+      h: size + 72
     });
 
     ctx.fillStyle = "rgba(30, 58, 138, 0.14)";
@@ -145,20 +145,27 @@ function drawNeighborKingdoms() {
       }
     }
 
-    ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
-    ctx.fillRect(pos.x - 86, top - 44, 172, 34);
+    const bannerW = 188;
+    const bannerH = 46;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.90)";
+    ctx.fillRect(pos.x - bannerW / 2, top - 54, bannerW, bannerH);
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(pos.x - 86, top - 44, 172, 34);
+    ctx.strokeRect(pos.x - bannerW / 2, top - 54, bannerW, bannerH);
 
     ctx.fillStyle = "#4ade80";
     ctx.font = "bold 10px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("ONLINE • " + (n.name || "Ally"), pos.x, top - 30);
+    ctx.fillText("ONLINE • " + (n.name || "Ally"), pos.x, top - 40);
 
-    ctx.fillStyle = "#e2e8f0";
+    const mightVal = Number(n.might || 0).toLocaleString();
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 10px Inter, sans-serif";
+    ctx.fillText("⚔️ " + mightVal + " Might • Day " + (n.day || 1), pos.x, top - 26);
+
+    ctx.fillStyle = "#cbd5e1";
     ctx.font = "10px Inter, sans-serif";
-    ctx.fillText("Day " + (n.day || 1) + " • Pop " + (n.pop || 0) + " • " + wallNames[wIdx] + " Wall", pos.x, top - 16);
+    ctx.fillText("Pop " + (n.pop || 0) + " • Soldiers " + (n.soldiers || 0) + " • " + wallNames[wIdx] + " Wall", pos.x, top - 13);
   });
 }
 
@@ -218,6 +225,7 @@ function drawAbandonedCamps(wb) {
     }
   });
 }
+
 let towerShotCooldowns = [];
 let activeTowerArrows = [];
 
@@ -277,9 +285,8 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
   const towers = getKingdomTowerCoords(wb);
   while (towerShotCooldowns.length < towers.length) towerShotCooldowns.push(Math.random() * 0.6);
 
-   if (game.isNight && towers.length > 0 && Array.isArray(game.enemies) && game.enemies.length > 0 && safeDt > 0) {
-    const relicMult = game.relics && game.relics.turretCore ? 1.35 : 1.0;
-    // Scales gently with day so towers weaken zombies without one-shotting waves
+  if (game.isNight && towers.length > 0 && Array.isArray(game.enemies) && game.enemies.length > 0 && safeDt > 0) {
+    const relicMult = game.relics && game.relics.turretCore ? 1.5 : 1.0;
     const arrowDmg = (3.5 + game.day * 1.1) * relicMult;
     const maxRange = Math.max(wb.w, wb.h) * 0.68 + 160;
 
@@ -302,7 +309,6 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
       }
 
       if (nearest) {
-        // 1.45s reload per tower so Soldiers and Walls still matter
         towerShotCooldowns[tIdx] = 1.45 + Math.random() * 0.25;
         activeTowerArrows.push({
           sx: ox,
@@ -497,127 +503,128 @@ function renderGameCanvas(dt = 0.016) {
   }
 
   const totalHomes = Math.min(80, game.homes || 0);
-const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
-for (let i = 0; i < totalHomes; i++) {
-const row = Math.floor(i / cols);
-const col = i % cols;
-const hx = wb.cx - ((cols - 1) * 48) / 2 + col * 48 - 18;
-const hy = wb.cy + 46 + row * 42;
-if (hy + 30 < wb.bottom - bh - 28) {
-if (typeof draw16BitHouse === "function") {
-draw16BitHouse(ctx, hx, hy, i);
-}
-}
-}
-const totalShrines = Math.min(24, game.shrines || 0);
-for (let s = 0; s < totalShrines; s++) {
-const sx = wb.cx - ((totalShrines - 1) * 38) / 2 + s * 38 - 14;
-const sy = wb.bottom - bh - 62;
-if (typeof draw16BitShrine === "function") {
-draw16BitShrine(ctx, sx, sy);
-}
-}
-if (game.merchantActive) {
-const mx = wb.cx - 64;
-const my = wb.cy - 10;
-BUILDING_HITBOXES.merchant = { x: mx - 22, y: my - 20, w: 56, h: 44, label: "Traveling Merchant" };
-if (typeof draw16BitMerchantWagon === "function") {
-draw16BitMerchantWagon(ctx, mx - 4, my + 4);
-}
-if (typeof drawUnitSprite === "function") {
-drawUnitSprite(ctx, "merchant", Math.floor(performance.now() / 350) % 2, mx + 20, my + 8, 1.35, -1);
-}
-ctx.fillStyle = "#fbbf24";
-ctx.font = "bold 10px Inter, sans-serif";
-ctx.textAlign = "center";
-ctx.fillText("🛒 Merchant", mx + 6, my - 18);
-}
-const animFrame = Math.floor(performance.now() / 300) % 2;
-if (Array.isArray(visualCivilians)) {
-visualCivilians.forEach((c) => {
-if (c.sheltered) return;
-if (typeof drawUnitSprite === "function") {
-drawUnitSprite(ctx, c.role || "idle", animFrame, c.x, c.y, 1.35, c.dir || 1);
-}
-});
-}
-if (Array.isArray(visualSoldiers)) {
-const sKey = "soldier_" + Math.min(4, game.armorIndex || 0);
-visualSoldiers.forEach((s) => {
-if (typeof drawUnitSprite === "function") {
-drawUnitSprite(ctx, sKey, animFrame, s.x, s.y, 1.4, s.dir || 1);
-}
-});
-}
-updateAndDrawSiegeAndArrows(wb, dt, animFrame);
-if (Array.isArray(particles)) {
-for (let i = particles.length - 1; i >= 0; i--) {
-const pt = particles[i];
-pt.x += pt.vx * dt;
-pt.y += pt.vy * dt;
-pt.life -= dt;
-ctx.fillStyle = pt.color || "#fde047";
-ctx.fillRect(pt.x, pt.y, pt.size || 2.5, pt.size || 2.5);
-if (pt.life <= 0) particles.splice(i, 1);
-}
-}
-if (Array.isArray(floatingTexts)) {
-ctx.font = "bold 12px Inter, sans-serif";
-ctx.textAlign = "center";
-for (let i = floatingTexts.length - 1; i >= 0; i--) {
-const ft = floatingTexts[i];
-ft.y -= 22 * dt;
-ft.life -= dt;
-ctx.fillStyle = ft.color || "#fde047";
-ctx.fillText(ft.text, ft.x, ft.y);
-if (ft.life <= 0) floatingTexts.splice(i, 1);
-}
-}
-ctx.restore();
+  const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
+  for (let i = 0; i < totalHomes; i++) {
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const hx = wb.cx - ((cols - 1) * 48) / 2 + col * 48 - 18;
+    const hy = wb.cy + 46 + row * 42;
+    if (hy + 30 < wb.bottom - bh - 28) {
+      if (typeof draw16BitHouse === "function") {
+        draw16BitHouse(ctx, hx, hy, i);
+      }
+    }
+  }
+  const totalShrines = Math.min(24, game.shrines || 0);
+  for (let s = 0; s < totalShrines; s++) {
+    const sx = wb.cx - ((totalShrines - 1) * 38) / 2 + s * 38 - 14;
+    const sy = wb.bottom - bh - 62;
+    if (typeof draw16BitShrine === "function") {
+      draw16BitShrine(ctx, sx, sy);
+    }
+  }
+  if (game.merchantActive) {
+    const mx = wb.cx - 64;
+    const my = wb.cy - 10;
+    BUILDING_HITBOXES.merchant = { x: mx - 22, y: my - 20, w: 56, h: 44, label: "Traveling Merchant" };
+    if (typeof draw16BitMerchantWagon === "function") {
+      draw16BitMerchantWagon(ctx, mx - 4, my + 4);
+    }
+    if (typeof drawUnitSprite === "function") {
+      drawUnitSprite(ctx, "merchant", Math.floor(performance.now() / 350) % 2, mx + 20, my + 8, 1.35, -1);
+    }
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "bold 10px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("🛒 Merchant", mx + 6, my - 18);
+  }
+  const animFrame = Math.floor(performance.now() / 300) % 2;
+  if (Array.isArray(visualCivilians)) {
+    visualCivilians.forEach((c) => {
+      if (c.sheltered) return;
+      if (typeof drawUnitSprite === "function") {
+        drawUnitSprite(ctx, c.role || "idle", animFrame, c.x, c.y, 1.35, c.dir || 1);
+      }
+    });
+  }
+  if (Array.isArray(visualSoldiers)) {
+    const sKey = "soldier_" + Math.min(4, game.armorIndex || 0);
+    visualSoldiers.forEach((s) => {
+      if (typeof drawUnitSprite === "function") {
+        drawUnitSprite(ctx, sKey, animFrame, s.x, s.y, 1.4, s.dir || 1);
+      }
+    });
+  }
+  updateAndDrawSiegeAndArrows(wb, dt, animFrame);
+  if (Array.isArray(particles)) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      ctx.fillStyle = pt.color || "#fde047";
+      ctx.fillRect(pt.x, pt.y, pt.size || 2.5, pt.size || 2.5);
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+  }
+  if (Array.isArray(floatingTexts)) {
+    ctx.font = "bold 12px Inter, sans-serif";
+    ctx.textAlign = "center";
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 22 * dt;
+      ft.life -= dt;
+      ctx.fillStyle = ft.color || "#fde047";
+      ctx.fillText(ft.text, ft.x, ft.y);
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+  }
+  ctx.restore();
 }
 window.renderWorld = renderGameCanvas;
+
 if (canvas) {
-canvas.addEventListener("click", (e) => {
-if (!game || isPaused || dragMoved) return;
-const rect = canvas.getBoundingClientRect();
-const pt = typeof screenToWorld === "function"
-? screenToWorld(e.clientX - rect.left, e.clientY - rect.top)
-: { x: e.clientX - rect.left, y: e.clientY - rect.top };
-for (const nh of NEIGHBOR_HITBOXES) {
-if (pt.x >= nh.x && pt.x <= nh.x + nh.w && pt.y >= nh.y && pt.y <= nh.y + nh.h) {
-if (typeof openNeighborInspectModal === "function") {
-openNeighborInspectModal(nh.data);
-}
-return;
-}
-}
-for (const ch of CAMP_HITBOXES) {
-if (pt.x >= ch.x && pt.x <= ch.x + ch.w && pt.y >= ch.y && pt.y <= ch.y + ch.h) {
-selectedCampId = ch.id;
-if (typeof openCampScavengeModal === "function") {
-openCampScavengeModal(ch.id);
-}
-return;
-}
-}
-const scopeBox = BUILDING_HITBOXES.telescope;
-if (scopeBox && pt.x >= scopeBox.x && pt.x <= scopeBox.x + scopeBox.w && pt.y >= scopeBox.y && pt.y <= scopeBox.y + scopeBox.h) {
-const info = typeof getTelescopeTierInfo === "function" ? getTelescopeTierInfo(game.telescopeLevel || 1) : { zoomMin: 0.42, name: "Telescope" };
-window._telescopeZoomedOut = !window._telescopeZoomedOut;
-window.cameraZoomOverride = window._telescopeZoomedOut ? info.zoomMin : null;
-if (typeof addLog === "function") {
-addLog(
-window._telescopeZoomedOut
-? "🔭 Peering through " + info.name + " — zoomed out to scan Abandoned Camps & Online Kingdoms!"
-: "🔭 Stepped back from " + info.name + " — returned to Kingdom view.",
-"good"
-);
-}
-return;
-}
-const m = BUILDING_HITBOXES.merchant;
-if (m && pt.x >= m.x && pt.x <= m.x + m.w && pt.y >= m.y && pt.y <= m.y + m.h) {
-if (typeof openMerchantModal === "function") openMerchantModal();
-}
-});
+  canvas.addEventListener("click", (e) => {
+    if (!game || isPaused || dragMoved) return;
+    const rect = canvas.getBoundingClientRect();
+    const pt = typeof screenToWorld === "function"
+      ? screenToWorld(e.clientX - rect.left, e.clientY - rect.top)
+      : { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    for (const nh of NEIGHBOR_HITBOXES) {
+      if (pt.x >= nh.x && pt.x <= nh.x + nh.w && pt.y >= nh.y && pt.y <= nh.y + nh.h) {
+        if (typeof openNeighborInspectModal === "function") {
+          openNeighborInspectModal(nh.data);
+        }
+        return;
+      }
+    }
+    for (const ch of CAMP_HITBOXES) {
+      if (pt.x >= ch.x && pt.x <= ch.x + ch.w && pt.y >= ch.y && pt.y <= ch.y + ch.h) {
+        selectedCampId = ch.id;
+        if (typeof openCampScavengeModal === "function") {
+          openCampScavengeModal(ch.id);
+        }
+        return;
+      }
+    }
+    const scopeBox = BUILDING_HITBOXES.telescope;
+    if (scopeBox && pt.x >= scopeBox.x && pt.x <= scopeBox.x + scopeBox.w && pt.y >= scopeBox.y && pt.y <= scopeBox.y + scopeBox.h) {
+      const info = typeof getTelescopeTierInfo === "function" ? getTelescopeTierInfo(game.telescopeLevel || 1) : { zoomMin: 0.42, name: "Telescope" };
+      window._telescopeZoomedOut = !window._telescopeZoomedOut;
+      window.cameraZoomOverride = window._telescopeZoomedOut ? info.zoomMin : null;
+      if (typeof addLog === "function") {
+        addLog(
+          window._telescopeZoomedOut
+            ? "🔭 Peering through " + info.name + " — zoomed out to scan Abandoned Camps & Online Kingdoms!"
+            : "🔭 Stepped back from " + info.name + " — returned to Kingdom view.",
+          "good"
+        );
+      }
+      return;
+    }
+    const m = BUILDING_HITBOXES.merchant;
+    if (m && pt.x >= m.x && pt.x <= m.x + m.w && pt.y >= m.y && pt.y <= m.y + m.h) {
+      if (typeof openMerchantModal === "function") openMerchantModal();
+    }
+  });
 }

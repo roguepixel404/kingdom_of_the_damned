@@ -1,5 +1,5 @@
 // ============================================================================
-// main-part2b.js - Core Game Loop, Deterministic Mining, Hover Tooltips & Chat
+// main-part2b.js - Core Game Loop, Might-Scaled Hordes, Rebuild Rally, Tooltips & LB
 // ============================================================================
 
 let lastFrameTime = performance.now();
@@ -13,24 +13,11 @@ let lastChatMessageId = 0;
 const renderedChatIds = new Set();
 let isSendingChat = false;
 
-function saveBeforeLeave() {
-  if (typeof game !== "undefined" && game && game.started && !game.gameOver) {
-    if (typeof persistSaveGame === "function") {
-      persistSaveGame();
-    }
-    if (typeof saveMusicProgress === "function") {
-      saveMusicProgress();
-    }
-  }
+function formatOrdinalRank(n) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
-
-window.addEventListener("beforeunload", saveBeforeLeave);
-window.addEventListener("pagehide", saveBeforeLeave);
-document.addEventListener("visibilitychange", function () {
-  if (document.visibilityState === "hidden") {
-    saveBeforeLeave();
-  }
-});
 
 function gameLoop(now) {
   const rawDt = (now - lastFrameTime) / 1000;
@@ -94,6 +81,9 @@ function gameLoop(now) {
 function updateSimulation(dt) {
   game.time = (game.time || 0) + dt;
   game.happiness = typeof calculateHappiness === "function" ? calculateHappiness() : 80;
+  if (typeof calculateKingdomMight === "function") {
+    calculateKingdomMight();
+  }
 
   if (!game.isNight && game.day >= 5 && game.day % 5 === 0) {
     if (game.merchantLastDay !== game.day) {
@@ -131,10 +121,22 @@ function updateSimulation(dt) {
     updateNightCombat(dt);
     if (game.phaseTimer <= 0 && (!game.enemies || game.enemies.length === 0)) {
       game.isNight = false;
+      game.currentHordeMight = 0;
       game.phaseTimer = typeof DAY_DURATION !== "undefined" ? DAY_DURATION : 600;
       game.day += 1;
+
+      const curMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 0;
+      const peakMight = game.peakMight || curMight;
+
       if (typeof addLog === "function") {
-        addLog("Dawn breaks! Day " + game.day + " begins.", "good");
+        if (curMight < peakMight) {
+          addLog(
+            "🔥 Dawn breaks on Day " + game.day + "! Rebuild Rally active (2x Training, Births & Repairs) until you surpass " + peakMight.toLocaleString() + " Peak Might!",
+            "good"
+          );
+        } else {
+          addLog("Dawn breaks! Day " + game.day + " begins.", "good");
+        }
       }
       if (typeof recordRunToLeaderboard === "function") {
         recordRunToLeaderboard(false);
@@ -163,6 +165,9 @@ function updateEconomyAndSpoilage(dt) {
   const w = game.workers || {};
   const lv = game.levels || {};
   const eff = typeof getEfficiencyMult === "function" ? getEfficiencyMult() : 1;
+  const rally = typeof getRebuildRallyMult === "function"
+    ? getRebuildRallyMult()
+    : { active: false, gather: 1, train: 1, repair: 1, birth: 1 };
 
   if (!game.isNight) {
     res.wood += (w.lumberjack || 0) * 0.25 * (1 + ((lv.lumberjack || 1) - 1) * 0.25) * eff * dt;
@@ -195,7 +200,7 @@ function updateEconomyAndSpoilage(dt) {
     }
 
     if (game.campBuilt && (w.camp || 0) > 0 && getIdleWorkers() > 0 && res.meals >= 15 && res.iron >= 5) {
-      game.trainTimer = (game.trainTimer || 0) + (w.camp || 0) * (1 + ((lv.camp || 1) - 1) * 0.25) * dt;
+      game.trainTimer = (game.trainTimer || 0) + (w.camp || 0) * (1 + ((lv.camp || 1) - 1) * 0.25) * rally.train * dt;
       if (game.trainTimer >= 12) {
         game.trainTimer = 0;
         res.meals -= 15;
@@ -209,7 +214,7 @@ function updateEconomyAndSpoilage(dt) {
     const wallTierObj = typeof getWallTierInfo === "function" ? getWallTierInfo(game.wallIndex) : (WALL_TIERS[game.wallIndex] || WALL_TIERS[0]);
     const wallMax = wallTierObj.maxHp;
     if (game.smithBuilt && (w.smith || 0) > 0 && game.wallHp < wallMax) {
-      const repairAmt = (w.smith || 0) * (0.6 + (lv.smith || 1) * 0.25) * dt;
+      const repairAmt = (w.smith || 0) * (0.6 + (lv.smith || 1) * 0.25) * rally.repair * dt;
       game.wallHp = Math.min(wallMax, game.wallHp + repairAmt);
     }
   }
@@ -233,10 +238,13 @@ function updateEconomyAndSpoilage(dt) {
 function updatePopulationAndCamps(dt) {
   const pop = getTotalPop();
   game.peakPop = Math.max(game.peakPop || 5, pop);
+  const rally = typeof getRebuildRallyMult === "function"
+    ? getRebuildRallyMult()
+    : { active: false, gather: 1, train: 1, repair: 1, birth: 1 };
 
   if (Array.isArray(game.babyGrowList) && game.babyGrowList.length > 0) {
     for (let i = game.babyGrowList.length - 1; i >= 0; i--) {
-      game.babyGrowList[i] -= dt;
+      game.babyGrowList[i] -= dt * rally.birth;
       if (game.babyGrowList[i] <= 0) {
         game.babyGrowList.splice(i, 1);
         game.babies = Math.max(0, (game.babies || 0) - 1);
@@ -247,7 +255,7 @@ function updatePopulationAndCamps(dt) {
   }
 
   if (game.hospitalBuilt && !game.isNight && game.civilians >= 2 && pop < getMaxPop() && (game.resources.meals || 0) >= 8) {
-    const reproSpeed = 1 + ((game.hospitalLevel || 1) - 1) * 0.25;
+    const reproSpeed = (1 + ((game.hospitalLevel || 1) - 1) * 0.25) * rally.birth;
     game.reproTimer = (game.reproTimer || 0) + dt * reproSpeed;
     if (game.reproTimer >= 45) {
       game.reproTimer = 0;
@@ -291,15 +299,28 @@ function updatePopulationAndCamps(dt) {
 }
 
 function startNightWave() {
-  const count = Math.floor(6 + game.day * 2.8 + Math.pow(game.day, 1.25));
-  const baseHp = 24 + Math.pow(game.day, 1.45) * 9;
-  const baseDmg = 1.4 + Math.pow(game.day, 1.22) * 0.65;
+  const curMight = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 100;
+  // Ratchet: peakMight never drops even if soldiers/boosts are lost
+  const effectiveMight = Math.max(curMight, game.peakMight || 0, 120);
+  game.peakMight = Math.max(game.peakMight || 0, effectiveMight);
+
+  const isBossNight = game.day >= 5 && game.day % 5 === 0;
+  // Horde scales to 74% of Peak Might (82% on Boss Nights) so it's always beatable with room to rebuild
+  const targetHordeMight = Math.max(85, Math.round(effectiveMight * (isBossNight ? 0.82 : 0.74)));
+  game.currentHordeMight = targetHordeMight;
+
+  const count = Math.min(85, Math.max(6, Math.floor(6 + game.day * 2.2 + Math.sqrt(targetHordeMight) * 0.35)));
+  const perEnemyMight = targetHordeMight / count;
+
+  // Convert enemy Might budget into fair HP & wall damage so you have ~10m to rebuild next day
+  const baseHp = Math.max(24, Math.round(16 + perEnemyMight * 1.35 + Math.pow(game.day, 1.3) * 5));
+  const baseDmg = Math.max(1.2, Number((1.1 + perEnemyMight * 0.042 + Math.pow(game.day, 1.1) * 0.35).toFixed(1)));
 
   game.enemies = [];
   for (let i = 0; i < count; i++) {
-    const isBoss = game.day >= 5 && game.day % 5 === 0 && i === 0;
-    const hp = Math.round(isBoss ? baseHp * 4.2 : baseHp);
-    const dmg = Number((isBoss ? baseDmg * 2.4 : baseDmg).toFixed(1));
+    const isBoss = isBossNight && i === 0;
+    const hp = Math.round(isBoss ? baseHp * 3.8 : baseHp);
+    const dmg = Number((isBoss ? baseDmg * 2.1 : baseDmg).toFixed(1));
     game.enemies.push({
       id: i,
       hp: hp,
@@ -309,9 +330,15 @@ function startNightWave() {
       atWall: false
     });
   }
+
+  const remainingEdge = curMight - targetHordeMight;
+  const edgeStr = (remainingEdge >= 0 ? "+" : "") + remainingEdge.toLocaleString();
   if (typeof playZombieGroanSfx === "function") playZombieGroanSfx();
   if (typeof addLog === "function") {
-    addLog("Night falls! " + count + " undead surge toward your perimeter wall!", "bad");
+    addLog(
+      "🌙 Night falls! " + count + " undead (⚔️ " + targetHordeMight.toLocaleString() + " Horde Might) attack! Remaining Might edge: " + edgeStr,
+      "bad"
+    );
   }
 }
 
@@ -332,7 +359,7 @@ function updateNightCombat(dt) {
   let hordeDmg = 0;
   for (const e of game.enemies) {
     if (e.atWall) {
-      hordeDmg += e.dmg * dt * 0.28;
+      hordeDmg += e.dmg * dt * 0.26;
     }
   }
   game.wallHp = Math.max(0, (game.wallHp || 100) - hordeDmg);
@@ -369,7 +396,8 @@ function triggerKingdomFallen() {
   const goScreen = document.getElementById("screen-gameover");
   const goDesc = document.getElementById("gameover-desc");
   if (goDesc) {
-    goDesc.textContent = "The perimeter wall broke! Your kingdom survived " + game.day + " day(s) and slew " + (game.enemiesDefeated || 0) + " undead before being overrun.";
+    const peakM = (game.peakMight || 0).toLocaleString();
+    goDesc.textContent = "The perimeter wall broke! Your kingdom survived " + game.day + " day(s), reached " + peakM + " Peak Might, and slew " + (game.enemiesDefeated || 0) + " undead.";
   }
   if (goScreen) {
     goScreen.classList.remove("hidden");
@@ -549,17 +577,33 @@ function continueSavedKingdom() {
   }
 }
 
-function getOrdinalRank(n) {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+function ensureMightLeaderboardTab() {
+  const tabsWrap = document.querySelector(".lb-tabs");
+  if (!tabsWrap) return;
+  if (tabsWrap.querySelector('[data-cat="might"]')) return;
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn-lb-tab";
+  btn.dataset.cat = "might";
+  btn.textContent = "⚔️ Kingdom Might";
+  btn.addEventListener("click", function () {
+    document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (t) { t.classList.remove("active"); });
+    btn.classList.add("active");
+    renderLeaderboardScreen("might");
+  });
+  tabsWrap.appendChild(btn);
 }
 
 function renderLeaderboardScreen(category = "days") {
+  ensureMightLeaderboardTab();
   const listEl = document.getElementById("lb-global-list");
   const personalEl = document.getElementById("lb-personal-list");
   const signedEl = document.getElementById("lb-signed-in-name");
   const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "" };
+
+  const curMight = game && typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 0;
+  const bestMight = Math.max(lb.bestMight || 0, game ? Math.max(game.peakMight || 0, curMight) : 0);
 
   if (signedEl) {
     signedEl.textContent = lb.playerName ? "Signed in as: " + lb.playerName : "Not signed in";
@@ -567,6 +611,7 @@ function renderLeaderboardScreen(category = "days") {
 
   if (personalEl) {
     personalEl.innerHTML =
+      '<div class="lb-row"><span>Peak Kingdom Might</span><strong>⚔️ ' + bestMight.toLocaleString() + "</strong></div>" +
       '<div class="lb-row"><span>Personal Best (Days)</span><strong>' + (lb.bestDays || (game ? game.day : 1)) + " Days</strong></div>" +
       '<div class="lb-row"><span>Total Horde Slain</span><strong>' + (lb.bestEnemies || (game ? game.enemiesDefeated || 0 : 0)) + " Enemies</strong></div>" +
       '<div class="lb-row"><span>Bosses Slain</span><strong>' + (lb.bestBosses || (game ? game.bossesDefeated || 0 : 0)) + " Bosses</strong></div>" +
@@ -581,37 +626,42 @@ function renderLeaderboardScreen(category = "days") {
         return;
       }
       const sorted = rows.slice().sort(function (a, b) {
-        return (b[category] || 0) - (a[category] || 0);
+        return (Number(b[category]) || 0) - (Number(a[category]) || 0);
       });
       listEl.innerHTML = sorted
         .map(function (r, idx) {
-          const rankNum = idx + 1;
+          const rank = idx + 1;
           const isMe = lb.playerName && r.name && lb.playerName.toLowerCase() === r.name.toLowerCase();
-          const topClass = rankNum <= 3 ? " lb-top" + rankNum : "";
-
-          const daysVal = (r.days || 1) + " Days";
-          const enemiesVal = (r.enemies || 0) + " Slain";
-          const bossesVal = (r.bosses || 0) + " Bosses";
-          const popVal = (r.pop || 5) + " Pop";
+          const topClass = rank === 1 ? " lb-top1" : rank === 2 ? " lb-top2" : rank === 3 ? " lb-top3" : "";
+          const daysVal = Number(r.days) || 1;
+          const enemiesVal = Number(r.enemies) || 0;
+          const bossesVal = Number(r.bosses) || 0;
+          const popVal = Number(r.pop) || 5;
+          const mightVal = Number(r.might) || 0;
 
           const metric =
-            category === "enemies" ? enemiesVal :
-            category === "bosses" ? bossesVal :
-            category === "pop" ? popVal :
-            daysVal;
+            category === "might"
+              ? "⚔️ " + mightVal.toLocaleString()
+              : category === "enemies"
+              ? enemiesVal + " Slain"
+              : category === "bosses"
+              ? bossesVal + " Bosses"
+              : category === "pop"
+              ? popVal + " Pop"
+              : daysVal + (daysVal === 1 ? " Day" : " Days");
 
           const subParts = [];
-          if (category !== "days") subParts.push(daysVal);
-          if (category !== "enemies") subParts.push(enemiesVal);
-          if (category !== "bosses") subParts.push(bossesVal);
-          if (category !== "pop") subParts.push(popVal);
+          if (category !== "might") subParts.push("⚔️ " + mightVal.toLocaleString() + " Might");
+          if (category !== "days") subParts.push(daysVal + (daysVal === 1 ? " Day" : " Days"));
+          if (category !== "enemies") subParts.push(enemiesVal + " Slain");
+          if (category !== "bosses") subParts.push(bossesVal + " Bosses");
+          if (category !== "pop") subParts.push(popVal + " Pop");
 
-          const safeName = String(r.name || "Unknown").replace(/[<>&"]/g, "");
           return (
             '<div class="lb-row' + topClass + (isMe ? " lb-you" : "") + '">' +
-              '<span class="lb-rank">' + getOrdinalRank(rankNum) + '</span>' +
+              '<span class="lb-rank">' + formatOrdinalRank(rank) + '</span>' +
               '<span class="lb-name">' +
-                safeName + (isMe ? " (You)" : "") +
+                (r.name || "Unknown") + (isMe ? " (You)" : "") +
                 '<span class="lb-sub">' + subParts.join(" • ") + '</span>' +
               '</span>' +
               '<span class="lb-score">' + metric + '</span>' +
@@ -639,7 +689,38 @@ function openLeaderboardWithGate() {
   renderLeaderboardScreen("days");
 }
 
-function bindResourceTooltips() {
+function setupCustomHoverTooltips() {
+  let tooltip = document.getElementById("custom-res-tooltip");
+  if (!tooltip) {
+    tooltip = document.createElement("div");
+    tooltip.id = "custom-res-tooltip";
+    tooltip.className = "hover-tooltip hidden";
+    document.body.appendChild(tooltip);
+  }
+
+  function attachTooltip(el, getHtmlFn) {
+    if (!el || el._hasCustomTip) return;
+    el._hasCustomTip = true;
+    el.style.cursor = "help";
+    el.removeAttribute("title");
+
+    el.addEventListener("mouseenter", function () {
+      tooltip.innerHTML = getHtmlFn();
+      tooltip.classList.remove("hidden");
+    });
+
+    el.addEventListener("mousemove", function (e) {
+      const x = Math.min(window.innerWidth - 280, e.clientX + 12);
+      const y = Math.min(window.innerHeight - 140, e.clientY + 14);
+      tooltip.style.left = x + "px";
+      tooltip.style.top = y + "px";
+    });
+
+    el.addEventListener("mouseleave", function () {
+      tooltip.classList.add("hidden");
+    });
+  }
+
   const resourceDescriptions = {
     "res-wood": { name: "🪵 Wood", desc: "Chopped at the Lumberjack Hut. Used for homes, walls, watchtowers, and early upgrades." },
     "res-stone": { name: "🪨 Stone", desc: "Mined at the Deep Quarry Mine (Lv.1+). Used for walls, workstations, and shrines." },
@@ -647,49 +728,57 @@ function bindResourceTooltips() {
     "res-iron": { name: "⚙️ Iron", desc: "Unlocks at Deep Quarry Mine Lv.2+. Used to train Soldiers, forge Armor, and upgrade Walls." },
     "res-copper": { name: "🟠 Copper", desc: "Unlocks at Deep Quarry Mine Lv.3+. Used for Copper Plate Armor, Shrines, and Relics." },
     "res-diamond": { name: "💎 Diamond", desc: "Unlocks at Deep Quarry Mine Lv.4+. Rare gem for high-tier Walls, Armor, and Relics." },
-    "res-uranium": { name: "☢️ Uranium", desc: "Unlocks at Deep Quarry Mine Lv.5+. Fuels the Nuclear Reactor (+35% efficiency) and endgame gear." },
+    "res-uranium": { name: "☢️ Uranium", desc: "Unlocks at Deep Quarry Mine Lv.5+. Fuels the Nuclear Reactor (+35% efficiency & Might) and endgame gear." },
     "res-plutonium": { name: "⚛️ Plutonium", desc: "Unlocks at Deep Quarry Mine Lv.6+. Ultra-rare isotope for Aegis Walls and Isotope Exosuits." },
     "res-meat": { name: "🥩 Raw Meat", desc: "Harvested at the Butcher Block. Spoils over time unless cooked into Meals!" },
     "res-food": { name: "🍲 Cooked Meals", desc: "Cooked at the Royal Kitchen (Raw Meat + Coal). Feeds citizens and boosts Happiness." }
   };
 
-  let resTooltip = document.getElementById("custom-res-tooltip");
-  if (!resTooltip) {
-    resTooltip = document.createElement("div");
-    resTooltip.id = "custom-res-tooltip";
-    resTooltip.className = "hover-tooltip hidden";
-    document.body.appendChild(resTooltip);
-  }
-
   Object.entries(resourceDescriptions).forEach(function ([id, info]) {
     const valEl = document.getElementById(id);
     const pill = valEl ? (valEl.closest(".res-item, .hud-pill") || valEl.parentElement) : null;
-    if (!pill) return;
+    if (pill) {
+      attachTooltip(pill, function () {
+        return "<strong>" + info.name + "</strong><div>" + info.desc + "</div>";
+      });
+    }
+  });
 
-    pill.style.cursor = "help";
-    pill.removeAttribute("title");
-
-    pill.addEventListener("mouseenter", function () {
-      resTooltip.innerHTML = "<strong>" + info.name + "</strong><div>" + info.desc + "</div>";
-      resTooltip.classList.remove("hidden");
-    });
-
-    pill.addEventListener("mousemove", function (e) {
-      const x = Math.min(window.innerWidth - 275, e.clientX + 12);
-      const y = Math.min(window.innerHeight - 90, e.clientY + 14);
-      resTooltip.style.left = x + "px";
-      resTooltip.style.top = y + "px";
-    });
-
-    pill.addEventListener("mouseleave", function () {
-      resTooltip.classList.add("hidden");
-    });
+  // Dynamic tooltip for the Might pill (delegated via document mouseover so it works even after dynamic insertion)
+  document.addEventListener("mouseover", function (e) {
+    const mightPill = e.target && e.target.closest ? e.target.closest("#hud-might") : null;
+    if (mightPill && !mightPill._hasCustomTip) {
+      attachTooltip(mightPill, function () {
+        const b = typeof getMightBreakdown === "function"
+          ? getMightBreakdown()
+          : { total: 0, soldiers: 0, armor: 0, walls: 0, towers: 0, boosts: 0 };
+        const peak = game ? Math.max(game.peakMight || 0, b.total) : b.total;
+        const rally = typeof isRebuildRallyActive === "function" && isRebuildRallyActive();
+        let html =
+          "<strong>⚔️ Kingdom Might: " + b.total.toLocaleString() + "</strong>" +
+          "<div>Peak Might: " + peak.toLocaleString() + "</div>" +
+          "<div>• Soldiers & Dmg: " + b.soldiers.toLocaleString() + "</div>" +
+          "<div>• Armor & Smithy: " + b.armor.toLocaleString() + "</div>" +
+          "<div>• Perimeter Wall: " + b.walls.toLocaleString() + "</div>" +
+          "<div>• Watchtowers: " + b.towers.toLocaleString() + "</div>" +
+          "<div>• Active Boosts: " + b.boosts.toLocaleString() + "</div>";
+        if (game && game.isNight && (game.currentHordeMight || 0) > 0) {
+          const rem = b.total - game.currentHordeMight;
+          html += '<div class="tip-cost' + (rem < 0 ? " missing" : "") + '">Horde: ' + game.currentHordeMight.toLocaleString() + " | Remaining: " + (rem >= 0 ? "+" : "") + rem.toLocaleString() + "</div>";
+        } else if (rally) {
+          html += '<div class="tip-cost">🔥 Rebuild Rally Active (2x Training, Births & Repairs)</div>';
+        }
+        return html;
+      });
+      mightPill.dispatchEvent(new MouseEvent("mouseenter"));
+    }
   });
 }
 
 function bindAllUIEvents() {
   ensureRealmChatUI();
-  bindResourceTooltips();
+  ensureMightLeaderboardTab();
+  setupCustomHoverTooltips();
 
   const goMenuFromTitle = function () {
     const titleEl = document.getElementById("screen-title") || document.getElementById("screen-start");
@@ -745,6 +834,7 @@ function bindAllUIEvents() {
   if (btnInstr) btnInstr.addEventListener("click", function () { showScreen("screen-instructions"); });
   const btnSettings = document.getElementById("btn-settings");
   if (btnSettings) btnSettings.addEventListener("click", function () { showScreen("screen-settings"); });
+
   const backIds = ["btn-lb-back", "btn-instr-back", "btn-settings-back", "btn-gameover-menu", "btn-play-menu"];
   backIds.forEach(function (id) {
     const btn = document.getElementById(id);
@@ -758,6 +848,7 @@ function bindAllUIEvents() {
       });
     }
   });
+
   const btnPause = document.getElementById("btn-pause");
   if (btnPause) {
     btnPause.addEventListener("click", function () {
@@ -767,6 +858,7 @@ function bindAllUIEvents() {
       if (pauseModal) pauseModal.classList.toggle("hidden", !isPaused);
     });
   }
+
   document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (tab) {
     tab.addEventListener("click", function () {
       document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (t) { t.classList.remove("active"); });
@@ -774,6 +866,7 @@ function bindAllUIEvents() {
       renderLeaderboardScreen(tab.dataset.cat || "days");
     });
   });
+
   const btnClaimSubmit = document.getElementById("btn-claim-submit");
   if (btnClaimSubmit) {
     btnClaimSubmit.addEventListener("click", async function () {
@@ -798,6 +891,7 @@ function bindAllUIEvents() {
       renderLeaderboardScreen("days");
     });
   }
+
   const btnClaimCancel = document.getElementById("btn-claim-cancel");
   if (btnClaimCancel) {
     btnClaimCancel.addEventListener("click", function () {
@@ -805,10 +899,12 @@ function bindAllUIEvents() {
       if (gateModal) gateModal.classList.add("hidden");
     });
   }
+
   const btnSendRaid = document.getElementById("btn-send-raid");
   if (btnSendRaid && typeof startAnimatedCampRaid === "function") {
     btnSendRaid.addEventListener("click", startAnimatedCampRaid);
   }
+
   const closeIds = ["btn-close-raid-report", "btn-close-offline", "btn-close-neighbor", "btn-close-camp", "btn-close-merchant"];
   closeIds.forEach(function (id) {
     const btn = document.getElementById(id);
@@ -817,6 +913,22 @@ function bindAllUIEvents() {
         const modal = btn.closest(".modal-overlay, .modal");
         if (modal) modal.classList.add("hidden");
       });
+    }
+  });
+
+  const saveBeforeLeave = function () {
+    if (game && game.started && !game.gameOver && typeof persistSaveGame === "function") {
+      persistSaveGame();
+    }
+    if (typeof window.saveMusicProgress === "function") {
+      window.saveMusicProgress();
+    }
+  };
+  window.addEventListener("beforeunload", saveBeforeLeave);
+  window.addEventListener("pagehide", saveBeforeLeave);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") {
+      saveBeforeLeave();
     }
   });
 }

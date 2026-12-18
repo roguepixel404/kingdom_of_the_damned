@@ -279,7 +279,7 @@ html, body {
 
 .lb-rank {
   font-weight: 800;
-  min-width: 30px;
+  min-width: 34px;
   color: #d4af37;
 }
 
@@ -382,14 +382,6 @@ html, body {
   flex-wrap: wrap;
 }
 
-.play-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: row;
-  width: 100%;
-}
-
 .resources-bar {
   overflow-x: auto;
   scrollbar-width: none;
@@ -399,7 +391,7 @@ html, body {
   display: none;
 }
 
-.hud-pill, .res-item, .phase-pill, .happiness-pill {
+.hud-pill, .res-item, .phase-pill, .happiness-pill, .might-pill {
   background: #211929;
   border: 1px solid #4a3b2a;
   padding: 4px 8px;
@@ -407,6 +399,12 @@ html, body {
   font-size: 0.8rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.might-pill {
+  background: linear-gradient(180deg, #2d2116 0%, #1c1510 100%);
+  border-color: #d4af37;
+  color: #ffe082;
 }
 
 .phase-pill.day {
@@ -464,7 +462,6 @@ html, body {
   display: flex;
   flex-direction: row;
   width: 100%;
-  height: calc(100vh - 52px);
 }
 
 .sidebar {
