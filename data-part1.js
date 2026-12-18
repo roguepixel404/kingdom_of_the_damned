@@ -2,7 +2,7 @@
 // data-part1.js - Core Constants, Tiers, Infinite Scaling & Economy Helpers
 // ============================================================================
 
-const SUPABASE_URL = "https://supabase.co";
+const SUPABASE_URL = "https://ykqysczfjdgmknmtpajw.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_hhWfM0PSWiahVeAG8EtWmg_l3UGgiyP";
 const SAVE_KEY = "kotd_kingdom_save_v6";
 const SETTINGS_KEY = "kotd_settings_v6";
