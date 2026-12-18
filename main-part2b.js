@@ -526,6 +526,12 @@ function continueSavedKingdom() {
   }
 }
 
+function getOrdinalRank(n) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
 function renderLeaderboardScreen(category = "days") {
   const listEl = document.getElementById("lb-global-list");
   const personalEl = document.getElementById("lb-personal-list");
@@ -556,7 +562,9 @@ function renderLeaderboardScreen(category = "days") {
       });
       listEl.innerHTML = sorted
         .map(function (r, idx) {
+          const rankNum = idx + 1;
           const isMe = lb.playerName && r.name && lb.playerName.toLowerCase() === r.name.toLowerCase();
+          const topClass = rankNum <= 3 ? " lb-top" + rankNum : "";
           const metric =
             category === "enemies"
               ? (r.enemies || 0) + " Slain"
@@ -565,11 +573,13 @@ function renderLeaderboardScreen(category = "days") {
               : category === "pop"
               ? (r.pop || 5) + " Pop"
               : (r.days || 1) + " Days";
+          const safeName = String(r.name || "Unknown").replace(/[<>&"]/g, "");
           return (
-            '<div class="lb-row ' + (isMe ? "lb-me" : "") + '">' +
-            "#" + (idx + 1) + " " + (r.name || "Unknown") + (isMe ? " (You)" : "") + "" +
-            "" + metric + "" +
-            ""
+            '<div class="lb-row' + topClass + (isMe ? " lb-you" : "") + '">' +
+              '<span class="lb-rank">' + getOrdinalRank(rankNum) + '</span>' +
+              '<span class="lb-name">' + safeName + (isMe ? " (You)" : "") + '</span>' +
+              '<span class="lb-score">' + metric + '</span>' +
+            '</div>'
           );
         })
         .join("");
