@@ -583,6 +583,122 @@ function renderGameCanvas(dt = 0.016) {
 }
 window.renderWorld = renderGameCanvas;
 
+function openCampScavengeModal(campId) {
+  if (!game || !Array.isArray(game.abandonedCamps)) return;
+  const camp = game.abandonedCamps.find((c) => c.id === campId);
+  if (!camp || camp.cleared) return;
+
+  window.selectedCampId = camp.id;
+  const modal = document.getElementById("modal-camp");
+  const infoEl = document.getElementById("camp-modal-info");
+  const raidBtn = document.getElementById("btn-send-raid");
+
+  if (infoEl) {
+    const lootStr = typeof formatCostStr === "function" ? formatCostStr(camp.loot) : "";
+    const survivorLine = (camp.survivors || 0) > 0
+      ? `<br>🧑 <strong>Survivors Trapped:</strong> ${camp.survivors}`
+      : "";
+    const statusLine = game.activeRaid
+      ? `<br><span style="color:#fbbf24;">⚠️ A raid is already in progress!</span>`
+      : (game.soldiers || 0) <= 0
+        ? `<br><span style="color:#f87171;">⚠️ Train Soldiers at the Training Camp before raiding!</span>`
+        : `<br><span style="color:#86efac;">⚔️ Ready to deploy ${game.soldiers} Soldier(s).</span>`;
+
+    infoEl.innerHTML =
+      `<strong>${camp.name} (Tier ${camp.tier})</strong><br>` +
+      `🧟 <strong>Undead Defenders:</strong> ${camp.enemies || 4} (${Math.ceil(camp.zombieHp)}/${camp.maxZombieHp} HP)<br>` +
+      `🎁 <strong>Estimated Loot:</strong> ${lootStr || "Supplies"}` +
+      survivorLine +
+      statusLine;
+  }
+
+  if (raidBtn) {
+    const canRaid = !game.activeRaid && (game.soldiers || 0) > 0;
+    raidBtn.disabled = !canRaid;
+    raidBtn.style.opacity = canRaid ? "1" : "0.45";
+  }
+
+  if (modal) modal.classList.remove("hidden");
+}
+window.openCampScavengeModal = openCampScavengeModal;
+
+function openMerchantModal() {
+  if (!game || !game.merchantActive) return;
+  const modal = document.getElementById("modal-merchant");
+  const listEl = document.getElementById("merchant-trades-list");
+  const relicsBar = document.getElementById("merchant-relics-bar");
+
+  if (relicsBar) {
+    const owned = [];
+    if (game.relics && game.relics.turretCore) owned.push("⚡ Turret Overdrive (+50% Tower DPS)");
+    if (game.relics && game.relics.goldenSickle) owned.push("🌾 Golden Sickle (+25% Gather Rate)");
+    relicsBar.textContent = owned.length > 0
+      ? "Active Relics: " + owned.join(" • ")
+      : "Active Relics: None yet — trade rare gems for permanent kingdom relics!";
+  }
+
+  if (listEl) {
+    const allTrades = typeof MERCHANT_TRADES !== "undefined" ? MERCHANT_TRADES : [];
+    const offeredIds = Array.isArray(game.merchantOfferedIds) && game.merchantOfferedIds.length > 0
+      ? game.merchantOfferedIds
+      : allTrades.map((t) => t.id);
+
+    const tradesToShow = allTrades.filter((t) => offeredIds.includes(t.id));
+    listEl.innerHTML = "";
+
+    if (tradesToShow.length === 0) {
+      listEl.innerHTML = '<div style="color:#cbd5e1; font-size:13px;">The merchant has no offers available right now.</div>';
+    } else {
+      tradesToShow.forEach((trade) => {
+        const alreadyOwnedRelic = Boolean(trade.relic && game.relics && game.relics[trade.relic]);
+        const affordable = !alreadyOwnedRelic && (typeof canAfford === "function" ? canAfford(trade.give) : false);
+        const costText = typeof formatCostStr === "function" ? formatCostStr(trade.give) : "";
+
+        const card = document.createElement("div");
+        card.className = "trade-card";
+        card.innerHTML =
+          `<div>` +
+            `<h4>${trade.label}</h4>` +
+            `<div class="trade-cost">Cost: ${costText}</div>` +
+          `</div>` +
+          `<button class="btn-trade" ${affordable ? "" : "disabled"}>` +
+            (alreadyOwnedRelic ? "Owned" : "Trade") +
+          `</button>`;
+
+        const btn = card.querySelector("button.btn-trade");
+        if (btn) {
+          btn.addEventListener("click", () => {
+            if (alreadyOwnedRelic || typeof canAfford !== "function" || !canAfford(trade.give)) return;
+            if (typeof spendCost === "function") spendCost(trade.give);
+
+            if (trade.get) {
+              Object.entries(trade.get).forEach(([res, amt]) => {
+                game.resources[res] = (game.resources[res] || 0) + amt;
+              });
+            }
+            if (trade.relic) {
+              game.relics = game.relics || {};
+              game.relics[trade.relic] = true;
+            }
+
+            if (typeof playClickSfx === "function") playClickSfx();
+            if (typeof addLog === "function") {
+              addLog("🛒 Traded with the Wandering Merchant: " + trade.label + "!", "good");
+            }
+            if (typeof updateTopHUD === "function") updateTopHUD();
+            if (typeof syncAfterPlayerAction === "function") syncAfterPlayerAction();
+            openMerchantModal();
+          });
+        }
+        listEl.appendChild(card);
+      });
+    }
+  }
+
+  if (modal) modal.classList.remove("hidden");
+}
+window.openMerchantModal = openMerchantModal;
+
 if (canvas) {
   canvas.addEventListener("click", (e) => {
     if (!game || isPaused || dragMoved) return;
