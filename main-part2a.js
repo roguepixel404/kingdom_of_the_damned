@@ -28,13 +28,16 @@ function getIdleWorkers() {
 }
 
 function getSoldierStats() {
-  const armor = (typeof ARMOR_TIERS !== "undefined" && ARMOR_TIERS[game ? game.armorIndex : 0]) || { hp: 40, dps: 1.4 };
+  const armor = typeof getArmorTierInfo === "function"
+    ? getArmorTierInfo(game ? game.armorIndex : 0)
+    : ((typeof ARMOR_TIERS !== "undefined" && ARMOR_TIERS[game ? game.armorIndex : 0]) || { hp: 40, dmg: 8 });
   const smithLv = game && game.levels ? (game.levels.smith || 1) : 1;
   const smithWorkers = game && game.workers ? (game.workers.smith || 0) : 0;
   const mult = 1 + (smithLv - 1) * 0.15 + smithWorkers * 0.05;
+  const baseDps = armor.dps || armor.dmg || 8;
   return {
     hp: armor.hp,
-    dmg: Number((armor.dps * mult * 5).toFixed(1))
+    dmg: Number((baseDps * mult).toFixed(1))
   };
 }
 
@@ -106,7 +109,9 @@ function updateTopHUD() {
   const popEl = document.getElementById("hud-pop");
   if (popEl) popEl.textContent = `${totalPop}/${maxPop} (${game.babies || 0}👶)`;
 
-  const wallTier = (typeof WALL_TIERS !== "undefined" && WALL_TIERS[game.wallIndex]) || { tier: "Wood", maxHp: 100 };
+  const wallTier = typeof getWallTierInfo === "function"
+    ? getWallTierInfo(game.wallIndex)
+    : ((typeof WALL_TIERS !== "undefined" && WALL_TIERS[game.wallIndex]) || { tier: "Wood", maxHp: 100 });
   setTxt("hud-wall-tier", wallTier.tier);
   setTxt("hud-wall-hp", `${Math.ceil(game.wallHp)}/${wallTier.maxHp}`);
   const wallFill = document.getElementById("hud-wall-fill");
@@ -160,14 +165,14 @@ function buildRightSidebarDOM() {
   const container = document.getElementById("workstations-list");
   if (!container || !game) return;
 
-  const stations = new Array(
+  const stations = [
     { key: "lumberjack", icon: "🪓", name: "Lumberjack Hut" },
     { key: "mine", icon: "⛏️", name: "Deep Quarry Mine" },
     { key: "butcher", icon: "🥩", name: "Butcher Block" },
     { key: "kitchen", icon: "🍲", name: "Royal Kitchen" },
     { key: "camp", icon: "⚔️", name: "Training Camp" },
     { key: "smith", icon: "🔨", name: "Blacksmith Forge" }
-  );
+  ];
 
   const idleBanner = document.getElementById("idle-workers-count");
   if (idleBanner) idleBanner.textContent = getIdleWorkers();
@@ -245,8 +250,8 @@ function buildLeftSidebarDOM() {
   if (!container || !game) return;
 
   const homeCost = getHomeCost();
-  const wallTier = WALL_TIERS[game.wallIndex] || WALL_TIERS[0];
-  const nextWall = WALL_TIERS[game.wallIndex + 1];
+  const wallTier = typeof getWallTierInfo === "function" ? getWallTierInfo(game.wallIndex) : (WALL_TIERS[game.wallIndex] || WALL_TIERS[0]);
+  const nextWall = typeof getWallTierInfo === "function" ? getWallTierInfo(game.wallIndex + 1) : WALL_TIERS[game.wallIndex + 1];
   const repairNeeded = Math.max(0, wallTier.maxHp - Math.ceil(game.wallHp));
   const repairCost = getWallRepairCost();
   const towerCost = getTowerCost();
@@ -256,10 +261,9 @@ function buildLeftSidebarDOM() {
   const nextScope = getTelescopeTierInfo(game.telescopeLevel + 1);
   const scopeCost = nextScope.cost;
 
-  const armorTier = ARMOR_TIERS[game.armorIndex] || ARMOR_TIERS[0];
-  const nextArmor = ARMOR_TIERS[game.armorIndex + 1];
+  const nextArmor = typeof getArmorTierInfo === "function" ? getArmorTierInfo(game.armorIndex + 1) : ARMOR_TIERS[game.armorIndex + 1];
 
-  const items = new Array(
+  const items = [
     {
       title: `🏠 Build Timber Home (${game.homes})`,
       desc: `+4 Max Population capacity & boosts Kingdom Happiness.`,
@@ -286,13 +290,11 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      title: nextWall ? `🏰 Upgrade to ${nextWall.tier} Wall` : `🏰 Max Wall Tier (${wallTier.tier})`,
-      desc: nextWall
-        ? `Increases Wall HP to ${nextWall.maxHp} & expands inner courtyard space by +100%!`
-        : `Plutonium Bastion stands unbreakable.`,
-      cost: nextWall ? nextWall.cost : null,
-      disabled: !nextWall,
-      btnText: nextWall ? "Expand & Upgrade" : "Maxed",
+      title: `🏰 Upgrade to ${nextWall.tier} Wall (∞)`,
+      desc: `Increases Wall HP to ${nextWall.maxHp} & expands inner courtyard space!`,
+      cost: nextWall.cost,
+      disabled: false,
+      btnText: "Expand & Upgrade",
       onClick: () => {
         if (!nextWall || !canAfford(nextWall.cost)) return;
         spendCost(nextWall.cost);
@@ -327,7 +329,7 @@ function buildLeftSidebarDOM() {
     },
     {
       title: `🔭 ${curScope.name} (Lv.${game.telescopeLevel} → ∞)`,
-      desc: `Zooms out across the wilderness, reveals Abandoned Camps & spots online friends' kingdoms!`,
+      desc: `Click the Telescope in your kingdom to toggle wide zoom & scan Abandoned Camps!`,
       cost: scopeCost,
       btnText: game.telescopeLevel === 0 ? "Build Telescope" : `Upgrade to Lv.${game.telescopeLevel + 1}`,
       onClick: () => {
@@ -354,7 +356,7 @@ function buildLeftSidebarDOM() {
     },
     {
       title: game.smithBuilt ? `🔨 Blacksmith Forge (Built)` : `🔨 Build Blacksmith`,
-      desc: `Unlocks Armor upgrades and passive daylight wall repairs.`,
+      desc: `Unlocks infinite Armor upgrades and passive daylight wall repairs.`,
       cost: game.smithBuilt ? null : getSmithBuildCost(),
       disabled: game.smithBuilt,
       btnText: game.smithBuilt ? "Built" : "Construct",
@@ -367,13 +369,11 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      title: nextArmor ? `⚔️ Forge ${nextArmor.name}` : `⚔️ Max Armor (${armorTier.name})`,
-      desc: nextArmor
-        ? `Upgrades all Soldiers to ${nextArmor.hp} HP & ${nextArmor.dps} base DPS.`
-        : `Soldiers wear peak Plutonium Exo armor.`,
-      cost: nextArmor ? nextArmor.cost : null,
-      disabled: !game.smithBuilt || !nextArmor,
-      btnText: !game.smithBuilt ? "Need Blacksmith" : nextArmor ? "Forge Armor" : "Maxed",
+      title: `⚔️ Forge ${nextArmor.name} (∞)`,
+      desc: `Upgrades all Soldiers to ${nextArmor.hp} HP & ${nextArmor.dps || nextArmor.dmg} base DPS.`,
+      cost: nextArmor.cost,
+      disabled: !game.smithBuilt,
+      btnText: !game.smithBuilt ? "Need Blacksmith" : "Forge Armor",
       onClick: () => {
         if (!game.smithBuilt || !nextArmor || !canAfford(nextArmor.cost)) return;
         spendCost(nextArmor.cost);
@@ -401,7 +401,7 @@ function buildLeftSidebarDOM() {
     },
     {
       title: game.reactorBuilt ? `☢️ Nuclear Reactor (Built)` : `☢️ Build Nuclear Reactor`,
-      desc: `Powers kingdom efficiency by +30% when fueled with Uranium.`,
+      desc: `Powers kingdom efficiency by +35% when fueled with Uranium.`,
       cost: game.reactorBuilt ? null : getReactorBuildCost(),
       disabled: game.reactorBuilt,
       btnText: game.reactorBuilt ? "Built" : "Construct",
@@ -411,10 +411,10 @@ function buildLeftSidebarDOM() {
         spendCost(c);
         game.reactorBuilt = true;
         game.reactorFuelTimer = 180;
-        addLog("Nuclear Reactor online! +30% kingdom efficiency!", "good");
+        addLog("Nuclear Reactor online! +35% kingdom efficiency!", "good");
       }
     }
-  );
+  ];
 
   container.innerHTML = "";
   items.forEach((item) => {
@@ -451,11 +451,9 @@ function buildLeftSidebarDOM() {
     container.appendChild(card);
   });
 }
-// ==========================================
-// ANIMATED CAMP RAIDS & LOOT POPUP
-// ==========================================
+
 function startAnimatedCampRaid() {
-  const camp = (game.abandonedCamps || new Array()).find((c) => c.id === selectedCampId);
+  const camp = (game.abandonedCamps || []).find((c) => c.id === selectedCampId);
   const modal = document.getElementById("modal-camp");
   if (modal) modal.classList.add("hidden");
 
@@ -481,7 +479,7 @@ function tickActiveCampRaid(dt) {
   const raid = game.activeRaid;
   if (!raid) return;
 
-  const camp = (game.abandonedCamps || new Array()).find((c) => c.id === raid.campId);
+  const camp = (game.abandonedCamps || []).find((c) => c.id === raid.campId);
   if (!camp || camp.cleared) {
     game.activeRaid = null;
     return;
@@ -514,75 +512,65 @@ function tickActiveCampRaid(dt) {
       const totalDps = game.soldiers * stats.dmg;
 
       camp.zombieHp = Math.max(0, (camp.zombieHp || 100) - totalDps);
-      if (typeof spawnFloatingText === "function") {
-        spawnFloatingText(camp.x, camp.y - 24, `-${Math.round(totalDps)}`, "#fbbf24");
-      }
-
-      const mitigation = Math.max(0.25, 1 - (game.armorIndex || 0) * 0.14);
-      if (Math.random() < 0.25 * mitigation && camp.zombieHp > 0) {
-        game.soldiers = Math.max(0, game.soldiers - 1);
-        raid.casualties += 1;
-        if (typeof spawnFloatingText === "function") {
-          spawnFloatingText(camp.x + 12, camp.y - 10, `-1 Soldier`, "#f87171");
-        }
-      }
-
-      if (camp.zombieHp <= 0) {
-        camp.cleared = true;
-        game.enemiesDefeated = (game.enemiesDefeated || 0) + (camp.enemies || 4);
-
-        const lootLines = new Array();
-        for (const [res, amt] of Object.entries(camp.loot || {})) {
-          if (amt > 0) {
-            game.resources[res] = (game.resources[res] || 0) + amt;
-            lootLines.push(formatCostStr({ [res]: amt }));
-          }
-        }
-
-        if (camp.survivors > 0) {
-          const space = Math.max(0, getMaxPop() - getTotalPop());
-          const rescued = Math.min(space, camp.survivors);
-          if (rescued > 0) {
-            game.civilians += rescued;
-            lootLines.push(`🧑 +${rescued} Rescued Survivor(s)`);
-          }
-        }
-
-        showRaidReportPopup(camp.name, lootLines, raid.casualties);
-        addLog(`🏆 Cleared ${camp.name}! Scavenged ${lootLines.join(", ")}.`, "good");
-        game.activeRaid = null;
-        updateTopHUD();
-        buildRightSidebarDOM();
-        buildLeftSidebarDOM();
-      }
-    }
-  }
+if (typeof spawnFloatingText === "function") {
+spawnFloatingText(camp.x, camp.y - 24, -${Math.round(totalDps)}, "#fbbf24");
 }
-
+const mitigation = Math.max(0.25, 1 - (game.armorIndex || 0) * 0.14);
+if (Math.random() < 0.25 * mitigation && camp.zombieHp > 0) {
+game.soldiers = Math.max(0, game.soldiers - 1);
+raid.casualties += 1;
+if (typeof spawnFloatingText === "function") {
+spawnFloatingText(camp.x + 12, camp.y - 10, -1 Soldier, "#f87171");
+}
+}
+if (camp.zombieHp <= 0) {
+camp.cleared = true;
+game.enemiesDefeated = (game.enemiesDefeated || 0) + (camp.enemies || 4);
+const lootLines = [];
+for (const [res, amt] of Object.entries(camp.loot || {})) {
+if (amt > 0) {
+game.resources[res] = (game.resources[res] || 0) + amt;
+lootLines.push(formatCostStr({ [res]: amt }));
+}
+}
+if (camp.survivors > 0) {
+const space = Math.max(0, getMaxPop() - getTotalPop());
+const rescued = Math.min(space, camp.survivors);
+if (rescued > 0) {
+game.civilians += rescued;
+lootLines.push(🧑 +${rescued} Rescued Survivor(s));
+}
+}
+showRaidReportPopup(camp.name, lootLines, raid.casualties);
+addLog(🏆 Cleared ${camp.name}! Scavenged ${lootLines.join(", ")}., "good");
+game.activeRaid = null;
+updateTopHUD();
+buildRightSidebarDOM();
+buildLeftSidebarDOM();
+}
+}
+}
+}
 function showRaidReportPopup(campName, lootLines, casualties) {
-  const modal = document.getElementById("modal-raid-report") || document.getElementById("modal-camp");
-  const msg = document.getElementById("raid-report-msg");
-  const list = document.getElementById("raid-report-loot");
-  if (!modal || !msg || !list) return;
-
-  msg.textContent = `Your soldiers scavenged ${campName} and got the following loot:`;
-  list.innerHTML = lootLines.length > 0
-    ? lootLines.map((line) => `<div class="raid-loot-item">✨ ${line}</div>`).join("")
-    : `<div class="raid-loot-item">No usable supplies remained in the ruins.</div>`;
-
-  if (casualties > 0) {
-    list.innerHTML += `<div class="raid-loot-item" style="color:#f87171;margin-top:6px;">💀 Casualties: ${casualties} Soldier(s) fell in battle.</div>`;
-  }
-
-  modal.classList.remove("hidden");
+const modal = document.getElementById("modal-raid-report") || document.getElementById("modal-camp");
+const msg = document.getElementById("raid-report-msg");
+const list = document.getElementById("raid-report-loot");
+if (!modal || !msg || !list) return;
+msg.textContent = Your soldiers scavenged ${campName} and got the following loot:;
+list.innerHTML = lootLines.length > 0
+? lootLines.map((line) => <div class="raid-loot-item">✨ ${line}</div>).join("")
+: <div class="raid-loot-item">No usable supplies remained in the ruins.</div>;
+if (casualties > 0) {
+list.innerHTML += <div class="raid-loot-item" style="color:#f87171;margin-top:6px;">💀 Casualties: ${casualties} Soldier(s) fell in battle.</div>;
 }
-
+modal.classList.remove("hidden");
+}
 function openNeighborInspectModal(neighbor) {
-  if (!neighbor) return;
-  const wallTier = (WALL_TIERS[neighbor.wall_index] || WALL_TIERS[0]).tier;
-  addLog(
-    `🏰 Allied Kingdom "${neighbor.name}" — Day ${neighbor.day} | ${wallTier} Wall | Pop: ${neighbor.pop} | Soldiers: ${neighbor.soldiers} | Towers: ${neighbor.towers} (${neighbor.is_night ? "🌙 Night" : "☀️ Day"})`,
-    "good"
-  );
+if (!neighbor) return;
+const wallTier = (typeof getWallTierInfo === "function" ? getWallTierInfo(neighbor.wall_index) : (WALL_TIERS[neighbor.wall_index] || WALL_TIERS[0])).tier;
+addLog(
+🏰 Allied Kingdom "${neighbor.name}" — Day ${neighbor.day} | ${wallTier} Wall | Pop: ${neighbor.pop} | Soldiers: ${neighbor.soldiers} | Towers: ${neighbor.towers} (${neighbor.is_night ? "🌙 Night" : "☀️ Day"}),
+"good"
+);
 }
 window.openNeighborKingdomPopup = openNeighborInspectModal;
