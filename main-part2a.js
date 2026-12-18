@@ -8,8 +8,8 @@ function addLog(msg, type = "info") {
   const logList = document.getElementById("kingdom-log-list") || document.getElementById("log-list");
   if (logList) {
     const entry = document.createElement("div");
-    entry.className = `log-entry log-${type}`;
-    entry.textContent = `[Day ${game.day}] ${msg}`;
+    entry.className = "log-entry log-" + type;
+    entry.textContent = "[Day " + game.day + "] " + msg;
     logList.prepend(entry);
     while (logList.children.length > 35) {
       logList.removeChild(logList.lastChild);
@@ -23,7 +23,7 @@ function getMaxPop() {
 
 function getIdleWorkers() {
   if (!game) return 0;
-  const assigned = Object.values(game.workers || {}).reduce((a, b) => a + b, 0);
+  const assigned = Object.values(game.workers || {}).reduce(function (a, b) { return a + b; }, 0);
   return Math.max(0, (game.civilians || 0) - assigned);
 }
 
@@ -45,7 +45,7 @@ function formatTimeLeft(sec) {
   const s = Math.max(0, Math.ceil(sec));
   const m = Math.floor(s / 60);
   const r = s % 60;
-  return `${m}:${r.toString().padStart(2, "0")}`;
+  return m + ":" + r.toString().padStart(2, "0");
 }
 
 function formatCostStr(cost) {
@@ -56,14 +56,14 @@ function formatCostStr(cost) {
     rawMeat: "🥩", meals: "🍲"
   };
   return Object.entries(cost)
-    .filter(([, v]) => v > 0)
-    .map(([k, v]) => `${icons[k] || k} ${Math.floor(v)}`)
+    .filter(function (pair) { return pair[1] > 0; })
+    .map(function (pair) { return (icons[pair[0]] || pair[0]) + " " + Math.floor(pair[1]); })
     .join("  ");
 }
 
 function refreshAffordabilityStates() {
   if (!game) return;
-  document.querySelectorAll("#construction-list .build-card").forEach((card) => {
+  document.querySelectorAll("#construction-list .build-card").forEach(function (card) {
     const btn = card.querySelector("button.btn-build");
     if (!btn || !btn._checkAffordable) return;
     const can = btn._checkAffordable();
@@ -71,7 +71,7 @@ function refreshAffordabilityStates() {
     btn.classList.toggle("disabled", !can);
   });
 
-  document.querySelectorAll("#workstations-list .station-card").forEach((card) => {
+  document.querySelectorAll("#workstations-list .station-card").forEach(function (card) {
     const upgBtn = card.querySelector("button.btn-upg");
     if (upgBtn && upgBtn._checkAffordable) {
       const can = upgBtn._checkAffordable();
@@ -87,7 +87,7 @@ function refreshAffordabilityStates() {
 
 function updateTopHUD() {
   if (!game || !game.resources) return;
-  const setTxt = (id, val) => {
+  const setTxt = function (id, val) {
     const el = document.getElementById(id);
     if (el) el.textContent = val;
   };
@@ -107,17 +107,17 @@ function updateTopHUD() {
   const totalPop = getTotalPop();
   const maxPop = getMaxPop();
   const popEl = document.getElementById("hud-pop");
-  if (popEl) popEl.textContent = `${totalPop}/${maxPop} (${game.babies || 0}👶)`;
+  if (popEl) popEl.textContent = totalPop + "/" + maxPop + " (" + (game.babies || 0) + "👶)";
 
   const wallTier = typeof getWallTierInfo === "function"
     ? getWallTierInfo(game.wallIndex)
     : ((typeof WALL_TIERS !== "undefined" && WALL_TIERS[game.wallIndex]) || { tier: "Wood", maxHp: 100 });
   setTxt("hud-wall-tier", wallTier.tier);
-  setTxt("hud-wall-hp", `${Math.ceil(game.wallHp)}/${wallTier.maxHp}`);
+  setTxt("hud-wall-hp", Math.ceil(game.wallHp) + "/" + wallTier.maxHp);
   const wallFill = document.getElementById("hud-wall-fill");
   if (wallFill) {
     const pct = Math.max(0, Math.min(100, (game.wallHp / Math.max(1, wallTier.maxHp)) * 100));
-    wallFill.style.width = `${pct}%`;
+    wallFill.style.width = pct + "%";
   }
 
   const happy = typeof calculateHappiness === "function" ? calculateHappiness() : (game.happiness || 80);
@@ -125,8 +125,8 @@ function updateTopHUD() {
   const happyEl = document.getElementById("hud-happiness");
   if (happyEl) {
     const face = happy >= 75 ? "😊" : happy >= 45 ? "😐" : "😠";
-    happyEl.textContent = `${face} ${happy}%`;
-    happyEl.className = `happiness-pill ${happy >= 75 ? "happy-high" : happy >= 45 ? "happy-mid" : "happy-low"}`;
+    happyEl.textContent = face + " " + happy + "%";
+    happyEl.className = "happiness-pill " + (happy >= 75 ? "happy-high" : happy >= 45 ? "happy-mid" : "happy-low");
   }
 
   const phaseIcon = document.getElementById("hud-phase-icon");
@@ -136,12 +136,12 @@ function updateTopHUD() {
   const bossWarn = document.getElementById("hud-boss-warning");
   const skipNightBtn = document.getElementById("btn-skip-night");
 
-  if (dayNum) dayNum.textContent = `Day ${game.day}`;
+  if (dayNum) dayNum.textContent = "Day " + game.day;
   if (game.isNight) {
     if (phaseIcon) phaseIcon.textContent = "🌙";
     if (phaseText) phaseText.textContent = "NIGHT HORDE";
     const leftCount = Array.isArray(game.enemies) ? game.enemies.length : 0;
-    if (timerEl) timerEl.textContent = leftCount > 0 ? `${leftCount} Left` : formatTimeLeft(game.phaseTimer);
+    if (timerEl) timerEl.textContent = leftCount > 0 ? leftCount + " Left" : formatTimeLeft(game.phaseTimer);
     if (skipNightBtn) {
       skipNightBtn.classList.toggle("hidden", leftCount > 0);
     }
@@ -152,11 +152,16 @@ function updateTopHUD() {
     if (skipNightBtn) skipNightBtn.classList.add("hidden");
   }
 
-   if (bossWarn) {
+  if (bossWarn) {
     const isBossDay = game.day >= 5 && game.day % 5 === 0;
     bossWarn.style.display = isBossDay ? "inline" : "none";
     bossWarn.classList.toggle("hidden", !isBossDay);
   }
+
+  refreshAffordabilityStates();
+}
+window.updateHUD = updateTopHUD;
+window.updateNumbersOnly = updateTopHUD;
 
 function buildRightSidebarDOM() {
   const container = document.getElementById("workstations-list");
@@ -175,42 +180,44 @@ function buildRightSidebarDOM() {
   if (idleBanner) idleBanner.textContent = getIdleWorkers();
 
   container.innerHTML = "";
-  stations.forEach((st) => {
+  stations.forEach(function (st) {
     const locked = (st.key === "camp" && !game.campBuilt) || (st.key === "smith" && !game.smithBuilt);
     const lvl = game.levels[st.key] || 1;
     const assigned = game.workers[st.key] || 0;
     const def = typeof BUILDING_DEFS !== "undefined" ? BUILDING_DEFS[st.key] : null;
     const upgCost = def ? def.upgradeCost(lvl) : { wood: 50 * lvl };
     const affordable = Boolean(upgCost && canAfford(upgCost) && !locked);
+    const rateTxt = typeof getBuildingRateSummary === "function" ? getBuildingRateSummary(st.key) : "";
+    const upgLabel = upgCost ? "⬆ Upgrade (" + formatCostStr(upgCost) + ")" : "MAX";
 
     const card = document.createElement("div");
     card.className = "station-card";
-    card.innerHTML = `
-      <div class="station-header">
-        <span>${st.icon} <strong>${st.name}</strong></span>
-        <span class="station-lvl">${locked ? "Locked" : `Lv.${lvl}`}</span>
-      </div>
-      <div class="station-rate" data-key="${st.key}">${typeof getBuildingRateSummary === "function" ? getBuildingRateSummary(st.key) : ""}</div>
-      <div class="station-controls">
-        <div class="worker-stepper">
-          <button class="btn-step" data-act="sub" data-key="${st.key}" ${locked ? "disabled" : ""}>−</button>
-          <span class="worker-val">${assigned}</span>
-          <button class="btn-step" data-act="add" data-key="${st.key}" ${locked ? "disabled" : ""}>+</button>
-        </div>
-        <button class="btn-upg ${affordable ? "" : "disabled"}" data-act="upg" data-key="${st.key}" ${affordable ? "" : "disabled"}>
-          ${upgCost ? `⬆ Upgrade (${formatCostStr(upgCost)})` : "MAX"}
-        </button>
-      </div>
-    `;
+    card.innerHTML =
+      '<div class="station-header">' +
+      "<span>" + st.icon + " <strong>" + st.name + "</strong></span>" +
+      '<span class="station-lvl">' + (locked ? "Locked" : "Lv." + lvl) + "</span>" +
+      "</div>" +
+      '<div class="station-rate" data-key="' + st.key + '">' + rateTxt + "</div>" +
+      '<div class="station-controls">' +
+      '<div class="worker-stepper">' +
+      '<button class="btn-step" data-act="sub" data-key="' + st.key + '"' + (locked ? " disabled" : "") + ">−</button>" +
+      '<span class="worker-val">' + assigned + "</span>" +
+      '<button class="btn-step" data-act="add" data-key="' + st.key + '"' + (locked ? " disabled" : "") + ">+</button>" +
+      "</div>" +
+      '<button class="btn-upg ' + (affordable ? "" : "disabled") + '" data-act="upg" data-key="' + st.key + '"' + (affordable ? "" : " disabled") + ">" +
+      upgLabel +
+      "</button>" +
+      "</div>";
+
     const upgBtn = card.querySelector("button.btn-upg");
     if (upgBtn) {
-      upgBtn._checkAffordable = () => Boolean(upgCost && canAfford(upgCost) && !locked);
+      upgBtn._checkAffordable = function () { return Boolean(upgCost && canAfford(upgCost) && !locked); };
     }
     container.appendChild(card);
   });
 
-  container.querySelectorAll("button").forEach((btn) => {
-    btn.addEventListener("click", () => {
+  container.querySelectorAll("button").forEach(function (btn) {
+    btn.addEventListener("click", function () {
       const act = btn.dataset.act;
       const key = btn.dataset.key;
       if (act === "add") {
@@ -233,14 +240,14 @@ function buildRightSidebarDOM() {
           spendCost(cost);
           game.levels[key] = lvl + 1;
           if (typeof playHammerClankSfx === "function") playHammerClankSfx();
-          addLog(`Upgraded ${key.toUpperCase()} to Level ${game.levels[key]}!`, "good");
-          buildRightSidebarDOM();
-          buildLeftSidebarDOM();
-          updateTopHUD();
-        }
-      }
-    });
-  });
+addLog("Upgraded " + key.toUpperCase() + " to Level " + game.levels[key] + "!", "good");
+buildRightSidebarDOM();
+buildLeftSidebarDOM();
+updateTopHUD();
+}
+}
+});
+});
 }
 function buildLeftSidebarDOM() {
   const container = document.getElementById("construction-list");
@@ -262,24 +269,24 @@ function buildLeftSidebarDOM() {
 
   const items = [
     {
-      title: `🏠 Build Timber Home (${game.homes})`,
-      desc: `+4 Max Population capacity & boosts Kingdom Happiness.`,
+      title: "🏠 Build Timber Home (" + game.homes + ")",
+      desc: "+4 Max Population capacity & boosts Kingdom Happiness.",
       cost: homeCost,
       btnText: "Build Home",
-      onClick: () => {
+      onClick: function () {
         if (!canAfford(homeCost)) return;
         spendCost(homeCost);
         game.homes += 1;
-        addLog(`Built a new Home! Max population is now ${getMaxPop()}.`, "good");
+        addLog("Built a new Home! Max population is now " + getMaxPop() + ".", "good");
       }
     },
     {
-      title: `🧱 Repair Perimeter Wall`,
-      desc: repairNeeded > 0 ? `Restore ${repairNeeded} missing Wall HP.` : `Wall is at full integrity.`,
+      title: "🧱 Repair Perimeter Wall",
+      desc: repairNeeded > 0 ? "Restore " + repairNeeded + " missing Wall HP." : "Wall is at full integrity.",
       cost: repairCost,
       disabled: repairNeeded <= 0,
       btnText: repairNeeded > 0 ? "Repair Wall" : "Full HP",
-      onClick: () => {
+      onClick: function () {
         if (repairNeeded <= 0 || !repairCost || !canAfford(repairCost)) return;
         spendCost(repairCost);
         game.wallHp = wallTier.maxHp;
@@ -287,63 +294,63 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      title: `🏰 Upgrade to ${nextWall.tier} Wall (∞)`,
-      desc: `Increases Wall HP to ${nextWall.maxHp} & expands inner courtyard space!`,
+      title: "🏰 Upgrade to " + nextWall.tier + " Wall (∞)",
+      desc: "Increases Wall HP to " + nextWall.maxHp + " & expands inner courtyard space!",
       cost: nextWall.cost,
       disabled: false,
       btnText: "Expand & Upgrade",
-      onClick: () => {
+      onClick: function () {
         if (!nextWall || !canAfford(nextWall.cost)) return;
         spendCost(nextWall.cost);
         game.wallIndex += 1;
         game.wallHp = nextWall.maxHp;
-        addLog(`Wall upgraded to ${nextWall.tier}! Inner courtyard expanded!`, "good");
+        addLog("Wall upgraded to " + nextWall.tier + "! Inner courtyard expanded!", "good");
       }
     },
     {
-      title: `🗼 Build Watchtower (${game.towers})`,
-      desc: `Auto-fires bolts at zombies near your walls every night.`,
+      title: "🗼 Build Watchtower (" + game.towers + ")",
+      desc: "Auto-fires bolts at zombies near your walls every night.",
       cost: towerCost,
       btnText: "Build Tower",
-      onClick: () => {
+      onClick: function () {
         if (!canAfford(towerCost)) return;
         spendCost(towerCost);
         game.towers += 1;
-        addLog(`Constructed Watchtower #${game.towers}!`, "good");
+        addLog("Constructed Watchtower #" + game.towers + "!", "good");
       }
     },
     {
-      title: `🗿 Copper Shrine (${game.shrines})`,
-      desc: `Increases Kingdom Happiness (+6% each) & workstation efficiency.`,
+      title: "🗿 Copper Shrine (" + game.shrines + ")",
+      desc: "Increases Kingdom Happiness (+6% each) & workstation efficiency.",
       cost: shrineCost,
       btnText: "Build Shrine",
-      onClick: () => {
+      onClick: function () {
         if (!canAfford(shrineCost)) return;
         spendCost(shrineCost);
         game.shrines += 1;
-        addLog(`Erected Copper Shrine #${game.shrines}!`, "good");
+        addLog("Erected Copper Shrine #" + game.shrines + "!", "good");
       }
     },
     {
-      title: `🔭 ${curScope.name} (Lv.${game.telescopeLevel} → ∞)`,
-      desc: `Click the Telescope in your kingdom to toggle wide zoom & scan Abandoned Camps!`,
+      title: "🔭 " + curScope.name + " (Lv." + game.telescopeLevel + " → ∞)",
+      desc: "Click the Telescope in your kingdom to toggle wide zoom & scan Abandoned Camps!",
       cost: scopeCost,
-      btnText: game.telescopeLevel === 0 ? "Build Telescope" : `Upgrade to Lv.${game.telescopeLevel + 1}`,
-      onClick: () => {
+      btnText: game.telescopeLevel === 0 ? "Build Telescope" : "Upgrade to Lv." + (game.telescopeLevel + 1),
+      onClick: function () {
         if (!canAfford(scopeCost)) return;
         spendCost(scopeCost);
         game.telescopeLevel += 1;
         const upgraded = getTelescopeTierInfo(game.telescopeLevel);
-        addLog(`Telescope upgraded to ${upgraded.name}! Wilderness view expanded!`, "good");
+        addLog("Telescope upgraded to " + upgraded.name + "! Wilderness view expanded!", "good");
       }
     },
     {
-      title: game.campBuilt ? `⚔️ Training Camp (Built)` : `⚔️ Build Training Camp`,
-      desc: `Assign workers to the Training Camp workstation to automatically train Soldiers.`,
+      title: game.campBuilt ? "⚔️ Training Camp (Built)" : "⚔️ Build Training Camp",
+      desc: "Assign workers to the Training Camp workstation to automatically train Soldiers.",
       cost: game.campBuilt ? null : getCampBuildCost(),
       disabled: game.campBuilt,
       btnText: game.campBuilt ? "Built" : "Construct",
-      onClick: () => {
+      onClick: function () {
         const c = getCampBuildCost();
         if (game.campBuilt || !canAfford(c)) return;
         spendCost(c);
@@ -352,12 +359,12 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      title: game.smithBuilt ? `🔨 Blacksmith Forge (Built)` : `🔨 Build Blacksmith`,
-      desc: `Unlocks infinite Armor upgrades and passive daylight wall repairs.`,
+      title: game.smithBuilt ? "🔨 Blacksmith Forge (Built)" : "🔨 Build Blacksmith",
+      desc: "Unlocks infinite Armor upgrades and passive daylight wall repairs.",
       cost: game.smithBuilt ? null : getSmithBuildCost(),
       disabled: game.smithBuilt,
       btnText: game.smithBuilt ? "Built" : "Construct",
-      onClick: () => {
+      onClick: function () {
         const c = getSmithBuildCost();
         if (game.smithBuilt || !canAfford(c)) return;
         spendCost(c);
@@ -366,24 +373,24 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      title: `⚔️ Forge ${nextArmor.name} (∞)`,
-      desc: `Upgrades all Soldiers to ${nextArmor.hp} HP & ${nextArmor.dps || nextArmor.dmg} base DPS.`,
+      title: "⚔️ Forge " + nextArmor.name + " (∞)",
+      desc: "Upgrades all Soldiers to " + nextArmor.hp + " HP & " + (nextArmor.dps || nextArmor.dmg) + " base DPS.",
       cost: nextArmor.cost,
       disabled: !game.smithBuilt,
       btnText: !game.smithBuilt ? "Need Blacksmith" : "Forge Armor",
-      onClick: () => {
+      onClick: function () {
         if (!game.smithBuilt || !nextArmor || !canAfford(nextArmor.cost)) return;
         spendCost(nextArmor.cost);
         game.armorIndex += 1;
-        addLog(`Forged ${nextArmor.name} for your army!`, "good");
+        addLog("Forged " + nextArmor.name + " for your army!", "good");
       }
     },
     {
-      title: game.hospitalBuilt ? `🏥 Field Hospital (Lv.${game.hospitalLevel})` : `🏥 Build Field Hospital`,
-      desc: `Unlocks villager births (+25% birth speed per level) & boosts Happiness.`,
+      title: game.hospitalBuilt ? "🏥 Field Hospital (Lv." + game.hospitalLevel + ")" : "🏥 Build Field Hospital",
+      desc: "Unlocks villager births (+25% birth speed per level) & boosts Happiness.",
       cost: getHospitalCost(),
       btnText: game.hospitalBuilt ? "Upgrade Hospital" : "Construct",
-      onClick: () => {
+      onClick: function () {
         const c = getHospitalCost();
         if (!canAfford(c)) return;
         spendCost(c);
@@ -392,17 +399,17 @@ function buildLeftSidebarDOM() {
           addLog("Field Hospital constructed! Villagers can now start families.", "good");
         } else {
           game.hospitalLevel += 1;
-          addLog(`Field Hospital upgraded to Lv.${game.hospitalLevel}!`, "good");
+          addLog("Field Hospital upgraded to Lv." + game.hospitalLevel + "!", "good");
         }
       }
     },
     {
-      title: game.reactorBuilt ? `☢️ Nuclear Reactor (Built)` : `☢️ Build Nuclear Reactor`,
-      desc: `Powers kingdom efficiency by +35% when fueled with Uranium.`,
+      title: game.reactorBuilt ? "☢️ Nuclear Reactor (Built)" : "☢️ Build Nuclear Reactor",
+      desc: "Powers kingdom efficiency by +35% when fueled with Uranium.",
       cost: game.reactorBuilt ? null : getReactorBuildCost(),
       disabled: game.reactorBuilt,
       btnText: game.reactorBuilt ? "Built" : "Construct",
-      onClick: () => {
+      onClick: function () {
         const c = getReactorBuildCost();
         if (game.reactorBuilt || !canAfford(c)) return;
         spendCost(c);
@@ -414,8 +421,8 @@ function buildLeftSidebarDOM() {
   ];
 
   container.innerHTML = "";
-  items.forEach((item) => {
-    const checkAffordable = () => {
+  items.forEach(function (item) {
+    const checkAffordable = function () {
       if (item.disabled) return false;
       if (item.isLocked && item.isLocked()) return false;
       if (item.cost && !canAfford(item.cost)) return false;
@@ -425,18 +432,18 @@ function buildLeftSidebarDOM() {
 
     const card = document.createElement("div");
     card.className = "build-card";
-    card.innerHTML = `
-      <div class="build-title">${item.title}</div>
-      <div class="build-desc">${item.desc}</div>
-      ${item.cost ? `<div class="build-cost">${formatCostStr(item.cost)}</div>` : ""}
-      <button class="btn-build ${isDisabled ? "disabled" : ""}" ${isDisabled ? "disabled" : ""}>
-        ${item.btnText}
-      </button>
-    `;
+    card.innerHTML =
+      '<div class="build-title">' + item.title + "</div>" +
+      '<div class="build-desc">' + item.desc + "</div>" +
+      (item.cost ? '<div class="build-cost">' + formatCostStr(item.cost) + "</div>" : "") +
+      '<button class="btn-build ' + (isDisabled ? "disabled" : "") + '"' + (isDisabled ? " disabled" : "") + ">" +
+      item.btnText +
+      "</button>";
+
     const btn = card.querySelector("button");
     if (btn) {
       btn._checkAffordable = checkAffordable;
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", function () {
         if (!checkAffordable()) return;
         if (typeof playHammerClankSfx === "function") playHammerClankSfx();
         item.onClick();
@@ -450,7 +457,7 @@ function buildLeftSidebarDOM() {
 }
 
 function startAnimatedCampRaid() {
-  const camp = (game.abandonedCamps || []).find((c) => c.id === selectedCampId);
+  const camp = (game.abandonedCamps || []).find(function (c) { return c.id === selectedCampId; });
   const modal = document.getElementById("modal-camp");
   if (modal) modal.classList.add("hidden");
 
@@ -468,7 +475,7 @@ function startAnimatedCampRaid() {
     casualties: 0
   };
 
-  addLog(`⚔️ ${game.soldiers} Soldiers are marching to ${camp.name}!`, "warn");
+  addLog("⚔️ " + game.soldiers + " Soldiers are marching to " + camp.name + "!", "warn");
 }
 window.executeCampRaid = startAnimatedCampRaid;
 
@@ -476,7 +483,7 @@ function tickActiveCampRaid(dt) {
   const raid = game.activeRaid;
   if (!raid) return;
 
-  const camp = (game.abandonedCamps || []).find((c) => c.id === raid.campId);
+  const camp = (game.abandonedCamps || []).find(function (c) { return c.id === raid.campId; });
   if (!camp || camp.cleared) {
     game.activeRaid = null;
     return;
@@ -493,95 +500,83 @@ function tickActiveCampRaid(dt) {
       raid.phase = "fighting";
       return;
     }
-    const arrivedCount = visualSoldiers.filter((a) => Math.hypot(a.x - camp.x, a.y - camp.y) < 42).length;
+    const arrivedCount = visualSoldiers.filter(function (a) { return Math.hypot(a.x - camp.x, a.y - camp.y) < 42; }).length;
     if (arrivedCount >= Math.max(1, Math.floor(visualSoldiers.length * 0.6))) {
       raid.phase = "fighting";
-      addLog(`⚔️ Soldiers engaged the undead at ${camp.name}!`, "warn");
+      addLog("⚔️ Soldiers engaged the undead at " + camp.name + "!", "warn");
     }
     return;
   }
-
-   if (raid.phase === "fighting") {
-    raid.combatTimer += dt;
-    if (raid.combatTimer >= 0.75) {
-      raid.combatTimer = 0;
-      const stats = getSoldierStats();
-      const totalDps = game.soldiers * stats.dmg;
-
-      camp.zombieHp = Math.max(0, (camp.zombieHp || 100) - totalDps);
-      if (typeof spawnFloatingText === "function") {
-        spawnFloatingText(camp.x, camp.y - 24, "-" + Math.round(totalDps), "#fbbf24");
-      }
-
-      const mitigation = Math.max(0.25, 1 - (game.armorIndex || 0) * 0.14);
-      if (Math.random() < 0.25 * mitigation && camp.zombieHp > 0) {
-        game.soldiers = Math.max(0, game.soldiers - 1);
-        raid.casualties += 1;
-        if (typeof spawnFloatingText === "function") {
-          spawnFloatingText(camp.x + 12, camp.y - 10, "-1 Soldier", "#f87171");
-        }
-      }
-
-      if (camp.zombieHp <= 0) {
-        camp.cleared = true;
-        game.enemiesDefeated = (game.enemiesDefeated || 0) + (camp.enemies || 4);
-
-        const lootLines = [];
-        for (const [res, amt] of Object.entries(camp.loot || {})) {
-          if (amt > 0) {
-            game.resources[res] = (game.resources[res] || 0) + amt;
-            lootLines.push(formatCostStr({ [res]: amt }));
-          }
-        }
-
-        if (camp.survivors > 0) {
-          const space = Math.max(0, getMaxPop() - getTotalPop());
-          const rescued = Math.min(space, camp.survivors);
-          if (rescued > 0) {
-            game.civilians += rescued;
-            lootLines.push("🧑 +" + rescued + " Rescued Survivor(s)");
-          }
-        }
-
-        showRaidReportPopup(camp.name, lootLines, raid.casualties);
-        addLog("🏆 Cleared " + camp.name + "! Scavenged " + lootLines.join(", ") + ".", "good");
-        game.activeRaid = null;
-        updateTopHUD();
-        buildRightSidebarDOM();
-        buildLeftSidebarDOM();
-      }
-    }
-  }
+if (raid.phase === "fighting") {
+raid.combatTimer += dt;
+if (raid.combatTimer >= 0.75) {
+raid.combatTimer = 0;
+const stats = getSoldierStats();
+const totalDps = game.soldiers * stats.dmg;
+camp.zombieHp = Math.max(0, (camp.zombieHp || 100) - totalDps);
+if (typeof spawnFloatingText === "function") {
+spawnFloatingText(camp.x, camp.y - 24, "-" + Math.round(totalDps), "#fbbf24");
 }
-
+const mitigation = Math.max(0.25, 1 - (game.armorIndex || 0) * 0.14);
+if (Math.random() < 0.25 * mitigation && camp.zombieHp > 0) {
+game.soldiers = Math.max(0, game.soldiers - 1);
+raid.casualties += 1;
+if (typeof spawnFloatingText === "function") {
+spawnFloatingText(camp.x + 12, camp.y - 10, "-1 Soldier", "#f87171");
+}
+}
+if (camp.zombieHp <= 0) {
+camp.cleared = true;
+game.enemiesDefeated = (game.enemiesDefeated || 0) + (camp.enemies || 4);
+const lootLines = [];
+for (const [res, amt] of Object.entries(camp.loot || {})) {
+if (amt > 0) {
+game.resources[res] = (game.resources[res] || 0) + amt;
+lootLines.push(formatCostStr({ [res]: amt }));
+}
+}
+if (camp.survivors > 0) {
+const space = Math.max(0, getMaxPop() - getTotalPop());
+const rescued = Math.min(space, camp.survivors);
+if (rescued > 0) {
+game.civilians += rescued;
+lootLines.push("🧑 +" + rescued + " Rescued Survivor(s)");
+}
+}
+showRaidReportPopup(camp.name, lootLines, raid.casualties);
+addLog("🏆 Cleared " + camp.name + "! Scavenged " + lootLines.join(", ") + ".", "good");
+game.activeRaid = null;
+updateTopHUD();
+buildRightSidebarDOM();
+buildLeftSidebarDOM();
+}
+}
+}
+}
 function showRaidReportPopup(campName, lootLines, casualties) {
-  const modal = document.getElementById("modal-raid-report") || document.getElementById("modal-camp");
-  const msg = document.getElementById("raid-report-msg");
-  const list = document.getElementById("raid-report-loot");
-  if (!modal || !msg || !list) return;
-
-  msg.textContent = "Your soldiers scavenged " + campName + " and got the following loot:";
-  list.innerHTML = lootLines.length > 0
-    ? lootLines.map(function (line) { return '<div class="raid-loot-item">✨ ' + line + "</div>"; }).join("")
-    : '<div class="raid-loot-item">No usable supplies remained in the ruins.</div>';
-
-  if (casualties > 0) {
-    list.innerHTML += '<div class="raid-loot-item" style="color:#f87171;margin-top:6px;">💀 Casualties: ' + casualties + " Soldier(s) fell in battle.</div>";
-  }
-
-  modal.classList.remove("hidden");
+const modal = document.getElementById("modal-raid-report") || document.getElementById("modal-camp");
+const msg = document.getElementById("raid-report-msg");
+const list = document.getElementById("raid-report-loot");
+if (!modal || !msg || !list) return;
+msg.textContent = "Your soldiers scavenged " + campName + " and got the following loot:";
+list.innerHTML = lootLines.length > 0
+? lootLines.map(function (line) { return '✨ ' + line + ""; }).join("")
+: 'No usable supplies remained in the ruins.';
+if (casualties > 0) {
+list.innerHTML += '💀 Casualties: ' + casualties + " Soldier(s) fell in battle.";
 }
-
+modal.classList.remove("hidden");
+}
 function openNeighborInspectModal(neighbor) {
-  if (!neighbor) return;
-  const info = typeof getWallTierInfo === "function"
-    ? getWallTierInfo(neighbor.wall_index)
-    : (WALL_TIERS[neighbor.wall_index] || WALL_TIERS[0]);
-  const wallTier = info ? info.tier : "Wood";
-  const statusStr = neighbor.is_night ? "🌙 Night" : "☀️ Day";
-  addLog(
-    '🏰 Allied Kingdom "' + neighbor.name + '" — Day ' + neighbor.day + " | " + wallTier + " Wall | Pop: " + neighbor.pop + " | Soldiers: " + neighbor.soldiers + " | Towers: " + neighbor.towers + " (" + statusStr + ")",
-    "good"
-  );
+if (!neighbor) return;
+const info = typeof getWallTierInfo === "function"
+? getWallTierInfo(neighbor.wall_index)
+: (WALL_TIERS[neighbor.wall_index] || WALL_TIERS[0]);
+const wallTier = info ? info.tier : "Wood";
+const statusStr = neighbor.is_night ? "🌙 Night" : "☀️ Day";
+addLog(
+'🏰 Allied Kingdom "' + neighbor.name + '" — Day ' + neighbor.day + " | " + wallTier + " Wall | Pop: " + neighbor.pop + " | Soldiers: " + neighbor.soldiers + " | Towers: " + neighbor.towers + " (" + statusStr + ")",
+"good"
+);
 }
 window.openNeighborKingdomPopup = openNeighborInspectModal;
