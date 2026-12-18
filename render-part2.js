@@ -39,9 +39,11 @@ function drawBuildingBox(key, label, x, y, w, h, color, borderColor, levelText =
     ctx.strokeRect(x, y, w, h);
   } else if (typeof draw16BitSupport === "function" && ["hospital", "reactor", "telescope"].includes(key)) {
     draw16BitSupport(ctx, key, x, y, w, h, levelText === "ON");
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, y, w, h);
+    if (key !== "telescope") {
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+    }
   } else {
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.fillRect(x + 3, y + 4, w, h);
@@ -375,7 +377,7 @@ function renderGameCanvas(dt = 0.016) {
   ctx.fillStyle = isNight ? "#070b14" : "#132a1c";
   ctx.fillRect(0, 0, cw, ch);
 
-  const zoom = typeof getCameraZoom === "function" ? getCameraZoom() : 1;
+  const zoom = window.cameraZoomOverride || (typeof getCameraZoom === "function" ? getCameraZoom() : 1);
   const pan = window.cameraPan || { x: 0, y: 0 };
   const rawWb = typeof getWallBounds === "function"
     ? getWallBounds()
@@ -416,8 +418,8 @@ function renderGameCanvas(dt = 0.016) {
   ctx.fillRect(wb.left + 10, wb.cy - 16, wb.w - 20, 32);
 
   const wallColors = ["#92400e", "#64748b", "#cbd5e1", "#38bdf8", "#c084fc"];
-  ctx.strokeStyle = wallColors[game.wallIndex || 0] || "#92400e";
-  ctx.lineWidth = 10 + (game.wallIndex || 0) * 2;
+  ctx.strokeStyle = wallColors[Math.min(wallColors.length - 1, game.wallIndex || 0)] || "#92400e";
+  ctx.lineWidth = 10 + Math.min(6, game.wallIndex || 0) * 2;
   ctx.strokeRect(wb.left, wb.top, wb.w, wb.h);
 
   const towerPositions = getKingdomTowerCoords(wb);
@@ -474,7 +476,7 @@ function renderGameCanvas(dt = 0.016) {
   }
 
   const totalHomes = Math.min(80, game.homes || 0);
-  const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
+const cols = Math.max(3, Math.floor((wb.w - 260) / 48));
 for (let i = 0; i < totalHomes; i++) {
 const row = Math.floor(i / cols);
 const col = i % cols;
@@ -576,6 +578,21 @@ openCampScavengeModal(ch.id);
 }
 return;
 }
+}
+const scopeBox = BUILDING_HITBOXES.telescope;
+if (scopeBox && pt.x >= scopeBox.x && pt.x <= scopeBox.x + scopeBox.w && pt.y >= scopeBox.y && pt.y <= scopeBox.y + scopeBox.h) {
+const info = typeof getTelescopeTierInfo === "function" ? getTelescopeTierInfo(game.telescopeLevel || 1) : { zoomMin: 0.42, name: "Telescope" };
+window._telescopeZoomedOut = !window._telescopeZoomedOut;
+window.cameraZoomOverride = window._telescopeZoomedOut ? info.zoomMin : null;
+if (typeof addLog === "function") {
+addLog(
+window._telescopeZoomedOut
+? "🔭 Peering through " + info.name + " — zoomed out to scan Abandoned Camps & Online Kingdoms!"
+: "🔭 Stepped back from " + info.name + " — returned to Kingdom view.",
+"good"
+);
+}
+return;
 }
 const m = BUILDING_HITBOXES.merchant;
 if (m && pt.x >= m.x && pt.x <= m.x + m.w && pt.y >= m.y && pt.y <= m.y + m.h) {
