@@ -152,14 +152,11 @@ function updateTopHUD() {
     if (skipNightBtn) skipNightBtn.classList.add("hidden");
   }
 
-  if (bossWarn) {
-    bossWarn.classList.toggle("hidden", game.day % 5 !== 0);
+   if (bossWarn) {
+    const isBossDay = game.day >= 5 && game.day % 5 === 0;
+    bossWarn.style.display = isBossDay ? "inline" : "none";
+    bossWarn.classList.toggle("hidden", !isBossDay);
   }
-
-  refreshAffordabilityStates();
-}
-window.updateHUD = updateTopHUD;
-window.updateNumbersOnly = updateTopHUD;
 
 function buildRightSidebarDOM() {
   const container = document.getElementById("workstations-list");
