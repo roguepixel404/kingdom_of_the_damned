@@ -57,7 +57,7 @@ if (canvas) {
     if (Math.hypot(dx, dy) > 4) dragMoved = true;
     dragLastPos = { x: e.clientX, y: e.clientY };
 
-    const zoom = getCameraZoom();
+    const zoom = window.cameraZoomOverride || getCameraZoom();
     window.cameraPan.x += dx / zoom;
     window.cameraPan.y += dy / zoom;
   });
@@ -110,7 +110,7 @@ function getCameraZoom() {
 
 function screenToWorld(sx, sy) {
   if (!canvas) return { x: sx, y: sy };
-  const zoom = getCameraZoom();
+  const zoom = window.cameraZoomOverride || getCameraZoom();
   const cx = canvas.width / 2;
   const cy = canvas.height / 2;
   const pan = window.cameraPan || { x: 0, y: 0 };
@@ -277,6 +277,8 @@ function syncVisualAgents(dt) {
 
   const raid = game.activeRaid;
   const totalVisSoldiers = visualSoldiers.length;
+  const speedScale = typeof gameSpeed === "number" ? gameSpeed : 1;
+
   visualSoldiers.forEach((s, i) => {
     let tx, ty;
     if (raid && raid.active) {
@@ -284,7 +286,7 @@ function syncVisualAgents(dt) {
       tx = raid.x + Math.cos(a) * 22;
       ty = raid.y + Math.sin(a) * 22;
     } else {
-      const patrolSpeed = game.isNight ? 58 : 34;
+      const patrolSpeed = game.isNight ? 75 : 46;
       if (typeof s.patrolDist !== "number") {
         s.patrolDist = (i / Math.max(1, totalVisSoldiers)) * perim;
       }
@@ -311,7 +313,7 @@ function syncVisualAgents(dt) {
     const d = Math.hypot(dx, dy);
     if (d > 1) {
       if (Math.abs(dx) > 0.3) s.dir = dx >= 0 ? 1 : -1;
-      const spd = (raid && raid.active) ? 95 : Math.max(58, d * 4);
+      const spd = (raid && raid.active) ? 240 * speedScale : Math.max(75, d * 4.5);
       const step = Math.min(d, spd * dt);
       s.x += (dx / d) * step;
       s.y += (dy / d) * step;
