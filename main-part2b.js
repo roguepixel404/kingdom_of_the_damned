@@ -13,6 +13,25 @@ let lastChatMessageId = 0;
 const renderedChatIds = new Set();
 let isSendingChat = false;
 
+function saveBeforeLeave() {
+  if (typeof game !== "undefined" && game && game.started && !game.gameOver) {
+    if (typeof persistSaveGame === "function") {
+      persistSaveGame();
+    }
+    if (typeof saveMusicProgress === "function") {
+      saveMusicProgress();
+    }
+  }
+}
+
+window.addEventListener("beforeunload", saveBeforeLeave);
+window.addEventListener("pagehide", saveBeforeLeave);
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "hidden") {
+    saveBeforeLeave();
+  }
+});
+
 function gameLoop(now) {
   const rawDt = (now - lastFrameTime) / 1000;
   lastFrameTime = now;
@@ -119,6 +138,9 @@ function updateSimulation(dt) {
       }
       if (typeof recordRunToLeaderboard === "function") {
         recordRunToLeaderboard(false);
+      }
+      if (typeof persistSaveGame === "function") {
+        persistSaveGame();
       }
       if (typeof startInGameMusic === "function") startInGameMusic();
     }
@@ -513,6 +535,7 @@ function continueSavedKingdom() {
   if (typeof buildLeftSidebarDOM === "function") buildLeftSidebarDOM();
   if (typeof buildRightSidebarDOM === "function") buildRightSidebarDOM();
   if (typeof updateTopHUD === "function") updateTopHUD();
+  if (typeof persistSaveGame === "function") persistSaveGame();
   if (typeof syncOnlineKingdomPresence === "function") syncOnlineKingdomPresence();
   if (typeof startInGameMusic === "function") startInGameMusic();
 
