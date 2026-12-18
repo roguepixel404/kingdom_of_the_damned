@@ -566,11 +566,15 @@ list.innerHTML += <div class="raid-loot-item" style="color:#f87171;margin-top:6p
 modal.classList.remove("hidden");
 }
 function openNeighborInspectModal(neighbor) {
-if (!neighbor) return;
-const wallTier = (typeof getWallTierInfo === "function" ? getWallTierInfo(neighbor.wall_index) : (WALL_TIERS[neighbor.wall_index] || WALL_TIERS[0])).tier;
-addLog(
-🏰 Allied Kingdom "${neighbor.name}" — Day ${neighbor.day} | ${wallTier} Wall | Pop: ${neighbor.pop} | Soldiers: ${neighbor.soldiers} | Towers: ${neighbor.towers} (${neighbor.is_night ? "🌙 Night" : "☀️ Day"}),
-"good"
-);
+  if (!neighbor) return;
+  const info = typeof getWallTierInfo === "function"
+    ? getWallTierInfo(neighbor.wall_index)
+    : (WALL_TIERS[neighbor.wall_index] || WALL_TIERS[0]);
+  const wallTier = info ? info.tier : "Wood";
+  const statusStr = neighbor.is_night ? "🌙 Night" : "☀️ Day";
+  addLog(
+    "🏰 Allied Kingdom \"" + neighbor.name + "\" — Day " + neighbor.day + " | " + wallTier + " Wall | Pop: " + neighbor.pop + " | Soldiers: " + neighbor.soldiers + " | Towers: " + neighbor.towers + " (" + statusStr + ")",
+    "good"
+  );
 }
 window.openNeighborKingdomPopup = openNeighborInspectModal;
