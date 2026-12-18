@@ -273,11 +273,11 @@ function getMightBreakdown() {
   const smithLv = (game.levels && game.levels.smith) || 1;
   const armorPower = armorIdx * 120 + (game.smithBuilt ? smithLv * 45 : 0);
 
-  // Walls (tier + current structural HP)
+  // Walls (tier + full structural HP ratio so wall damage directly lowers Might)
   const wallIdx = Math.max(0, Number(game.wallIndex) || 0);
   const wallInfo = getWallTierInfo(wallIdx);
-  const wallHpRatio = Math.max(0.25, Math.min(1, (game.wallHp || wallInfo.maxHp) / Math.max(1, wallInfo.maxHp)));
-  const wallPower = (wallInfo.maxHp * 0.45 * wallHpRatio) + wallIdx * 150;
+  const wallHpRatio = Math.max(0, Math.min(1, (game.wallHp || 0) / Math.max(1, wallInfo.maxHp)));
+  const wallPower = (wallInfo.maxHp * 0.45 * wallHpRatio) + (wallIdx * 150 * wallHpRatio);
 
   // Watchtowers (scaled with day damage & turret relic)
   const towers = Math.max(0, Number(game.towers) || 0);
