@@ -258,10 +258,11 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
   const towers = getKingdomTowerCoords(wb);
   while (towerShotCooldowns.length < towers.length) towerShotCooldowns.push(Math.random() * 0.6);
 
-  if (game.isNight && towers.length > 0 && Array.isArray(game.enemies) && game.enemies.length > 0 && safeDt > 0) {
-    const relicMult = game.relics && game.relics.turretCore ? 1.5 : 1.0;
-    const arrowDmg = 14 * relicMult;
-    const maxRange = Math.max(wb.w, wb.h) * 0.85 + 240;
+   if (game.isNight && towers.length > 0 && Array.isArray(game.enemies) && game.enemies.length > 0 && safeDt > 0) {
+    const relicMult = game.relics && game.relics.turretCore ? 1.35 : 1.0;
+    // Scales gently with day so towers weaken zombies without one-shotting waves
+    const arrowDmg = (3.5 + game.day * 1.1) * relicMult;
+    const maxRange = Math.max(wb.w, wb.h) * 0.68 + 160;
 
     towers.forEach(([tx, ty], tIdx) => {
       towerShotCooldowns[tIdx] -= safeDt;
@@ -282,7 +283,8 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
       }
 
       if (nearest) {
-        towerShotCooldowns[tIdx] = 0.85;
+        // 1.45s reload per tower so Soldiers and Walls still matter
+        towerShotCooldowns[tIdx] = 1.45 + Math.random() * 0.25;
         activeTowerArrows.push({
           sx: ox,
           sy: oy,
@@ -291,10 +293,10 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
           target: nearest,
           dmg: arrowDmg,
           progress: 0,
-          duration: Math.max(0.18, Math.min(0.45, bestDist / 680))
+          duration: Math.max(0.22, Math.min(0.5, bestDist / 620))
         });
       } else {
-        towerShotCooldowns[tIdx] = 0.25;
+        towerShotCooldowns[tIdx] = 0.35;
       }
     });
   }
