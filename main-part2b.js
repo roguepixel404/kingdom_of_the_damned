@@ -294,30 +294,31 @@ function startNightWave() {
 }
 
 function updateNightCombat(dt) {
-if (!game.enemies || game.enemies.length === 0) return;
-const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
-const soldierDps = (game.soldiers || 0) * stats.dmg;
-const totalDps = (soldierDps + 2) * dt;
-const target = game.enemies[0];
-target.hp -= totalDps;
-if (target.hp <= 0) {
-game.enemies.shift();
-game.enemiesDefeated = (game.enemiesDefeated || 0) + 1;
-if (target.isBoss) {
-game.bossesDefeated = (game.bossesDefeated || 0) + 1;
+  if (!game.enemies || game.enemies.length === 0) return;
+  const stats = typeof getSoldierStats === "function" ? getSoldierStats() : { dmg: 8 };
+  const soldierDps = (game.soldiers || 0) * stats.dmg;
+  const totalDps = (soldierDps + 2) * dt;
+  const target = game.enemies[0];
+  target.hp -= totalDps;
+  if (target.hp <= 0) {
+    game.enemies.shift();
+    game.enemiesDefeated = (game.enemiesDefeated || 0) + 1;
+    if (target.isBoss) {
+      game.bossesDefeated = (game.bossesDefeated || 0) + 1;
+    }
+  }
+  let hordeDmg = 0;
+  for (const e of game.enemies) {
+    if (e.atWall) {
+      hordeDmg += e.dmg * dt * 0.28;
+    }
+  }
+  game.wallHp = Math.max(0, (game.wallHp || 100) - hordeDmg);
+  if (game.wallHp <= 0) {
+    triggerKingdomFallen();
+  }
 }
-}
-let hordeDmg = 0;
-for (const e of game.enemies) {
-if (e.atWall) {
-hordeDmg += e.dmg * dt * 0.28;
-}
-}
-game.wallHp = Math.max(0, (game.wallHp || 100) - hordeDmg);
-if (game.wallHp <= 0) {
-triggerKingdomFallen();
-}
-}
+
 window.skipRemainingNight = function () {
   if (!game || !game.isNight) return;
   if (Array.isArray(game.enemies) && game.enemies.length > 0) return;
@@ -554,204 +555,238 @@ function renderLeaderboardScreen(category = "days") {
         return (b[category] || 0) - (a[category] || 0);
       });
       listEl.innerHTML = sorted
-.map(function (r, idx) {
-const isMe = lb.playerName && r.name && lb.playerName.toLowerCase() === r.name.toLowerCase();
-const metric =
-category === "enemies"
-? (r.enemies || 0) + " Slain"
-: category === "bosses"
-? (r.bosses || 0) + " Bosses"
-: category === "pop"
-? (r.pop || 5) + " Pop"
-: (r.days || 1) + " Days";
-return (
-'<div class="lb-row ' + (isMe ? "lb-me" : "") + '">' +
-"#" + (idx + 1) + " " + (r.name || "Unknown") + (isMe ? " (You)" : "") + "" +
-"" + metric + "" +
-""
-);
-})
-.join("");
-});
+        .map(function (r, idx) {
+          const isMe = lb.playerName && r.name && lb.playerName.toLowerCase() === r.name.toLowerCase();
+          const metric =
+            category === "enemies"
+              ? (r.enemies || 0) + " Slain"
+              : category === "bosses"
+              ? (r.bosses || 0) + " Bosses"
+              : category === "pop"
+              ? (r.pop || 5) + " Pop"
+              : (r.days || 1) + " Days";
+          return (
+            '<div class="lb-row ' + (isMe ? "lb-me" : "") + '">' +
+            "#" + (idx + 1) + " " + (r.name || "Unknown") + (isMe ? " (You)" : "") + "" +
+            "" + metric + "" +
+            ""
+          );
+        })
+        .join("");
+    });
+  }
 }
-}
+
 function openLeaderboardWithGate() {
-if (typeof syncLeaderboardToCloud === "function") {
-syncLeaderboardToCloud();
+  if (typeof syncLeaderboardToCloud === "function") {
+    syncLeaderboardToCloud();
+  }
+  const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "", nameClaimed: false };
+  const gateModal = document.getElementById("modal-claim-name");
+  if (!lb.playerName || !lb.nameClaimed) {
+    if (gateModal) {
+      gateModal.classList.remove("hidden");
+      return;
+    }
+  }
+  showScreen("screen-leaderboard");
+  renderLeaderboardScreen("days");
 }
-const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "", nameClaimed: false };
-const gateModal = document.getElementById("modal-claim-name");
-if (!lb.playerName || !lb.nameClaimed) {
-if (gateModal) {
-gateModal.classList.remove("hidden");
-return;
+
+function bindResourceTooltips() {
+  const resourceDescriptions = {
+    "res-wood": { name: "🪵 Wood", desc: "Chopped at the Lumberjack Hut. Used for homes, walls, watchtowers, and early upgrades." },
+    "res-stone": { name: "🪨 Stone", desc: "Mined at the Deep Quarry Mine (Lv.1+). Used for walls, workstations, and shrines." },
+    "res-coal": { name: "⚫ Coal", desc: "Mined at the Deep Quarry Mine (Lv.1+). Fuels the Royal Kitchen and Blacksmith." },
+    "res-iron": { name: "⚙️ Iron", desc: "Unlocks at Deep Quarry Mine Lv.2+. Used to train Soldiers, forge Armor, and upgrade Walls." },
+    "res-copper": { name: "🟠 Copper", desc: "Unlocks at Deep Quarry Mine Lv.3+. Used for Copper Plate Armor, Shrines, and Relics." },
+    "res-diamond": { name: "💎 Diamond", desc: "Unlocks at Deep Quarry Mine Lv.4+. Rare gem for high-tier Walls, Armor, and Relics." },
+    "res-uranium": { name: "☢️ Uranium", desc: "Unlocks at Deep Quarry Mine Lv.5+. Fuels the Nuclear Reactor (+35% efficiency) and endgame gear." },
+    "res-plutonium": { name: "⚛️ Plutonium", desc: "Unlocks at Deep Quarry Mine Lv.6+. Ultra-rare isotope for Aegis Walls and Isotope Exosuits." },
+    "res-meat": { name: "🥩 Raw Meat", desc: "Harvested at the Butcher Block. Spoils over time unless cooked into Meals!" },
+    "res-food": { name: "🍲 Cooked Meals", desc: "Cooked at the Royal Kitchen (Raw Meat + Coal). Feeds citizens and boosts Happiness." }
+  };
+
+  let resTooltip = document.getElementById("custom-res-tooltip");
+  if (!resTooltip) {
+    resTooltip = document.createElement("div");
+    resTooltip.id = "custom-res-tooltip";
+    resTooltip.className = "hover-tooltip hidden";
+    document.body.appendChild(resTooltip);
+  }
+
+  Object.entries(resourceDescriptions).forEach(function ([id, info]) {
+    const valEl = document.getElementById(id);
+    const pill = valEl ? (valEl.closest(".res-item, .hud-pill") || valEl.parentElement) : null;
+    if (!pill) return;
+
+    pill.style.cursor = "help";
+    pill.removeAttribute("title");
+
+    pill.addEventListener("mouseenter", function () {
+      resTooltip.innerHTML = "<strong>" + info.name + "</strong><div>" + info.desc + "</div>";
+      resTooltip.classList.remove("hidden");
+    });
+
+    pill.addEventListener("mousemove", function (e) {
+      const x = Math.min(window.innerWidth - 275, e.clientX + 12);
+      const y = Math.min(window.innerHeight - 90, e.clientY + 14);
+      resTooltip.style.left = x + "px";
+      resTooltip.style.top = y + "px";
+    });
+
+    pill.addEventListener("mouseleave", function () {
+      resTooltip.classList.add("hidden");
+    });
+  });
 }
-}
-showScreen("screen-leaderboard");
-renderLeaderboardScreen("days");
-}
+
 function bindAllUIEvents() {
-ensureRealmChatUI();
-const resourceDescriptions = {
-"res-wood": "Wood — Chopped at the Lumberjack Hut. Used for homes, walls, towers, and early upgrades.",
-"res-stone": "Stone — Mined at the Deep Quarry Mine (Lv.1+). Used for walls, stations, and shrines.",
-"res-coal": "Coal — Mined at the Deep Quarry Mine (Lv.1+). Fuels the Royal Kitchen and Blacksmith.",
-"res-iron": "Iron — Unlocks at Deep Quarry Mine Lv.2+. Used for Soldiers, Armor, and Wall upgrades.",
-"res-copper": "Copper — Unlocks at Deep Quarry Mine Lv.3+. Used for advanced Armor, Shrines, and Relics.",
-"res-diamond": "Diamond — Unlocks at Deep Quarry Mine Lv.4+. Rare gem for high-tier Walls, Armor, and Relics.",
-"res-uranium": "Uranium — Unlocks at Deep Quarry Mine Lv.5+. Fuels the Nuclear Reactor (+35% efficiency) and endgame gear.",
-"res-plutonium": "Plutonium — Unlocks at Deep Quarry Mine Lv.6+. Ultra-rare isotope for Aegis Walls and Isotope Exosuits.",
-"res-meat": "Raw Meat — Harvested at the Butcher Block. Spoils over time unless cooked into Meals!",
-"res-food": "Cooked Meals — Cooked at the Royal Kitchen using Raw Meat + Coal. Feeds citizens and boosts Happiness."
-};
-Object.entries(resourceDescriptions).forEach(function (pair) {
-const el = document.getElementById(pair[0]);
-if (el && el.parentElement) {
-el.parentElement.title = pair[1];
-el.parentElement.style.cursor = "help";
+  ensureRealmChatUI();
+  bindResourceTooltips();
+
+  const goMenuFromTitle = function () {
+    const titleEl = document.getElementById("screen-title") || document.getElementById("screen-start");
+    if (titleEl && (titleEl.classList.contains("active") || !titleEl.classList.contains("hidden"))) {
+      refreshMainMenuButtons();
+      showScreen("screen-menu");
+      if (typeof startMenuMusic === "function") startMenuMusic();
+    }
+  };
+  const titleScreen = document.getElementById("screen-title") || document.getElementById("screen-start");
+  const titlePrompt = document.getElementById("title-start-prompt");
+  if (titleScreen) {
+    titleScreen.style.cursor = "pointer";
+    titleScreen.addEventListener("click", goMenuFromTitle);
+    titleScreen.addEventListener("touchstart", goMenuFromTitle, { passive: true });
+  }
+  if (titlePrompt) {
+    titlePrompt.style.cursor = "pointer";
+    titlePrompt.addEventListener("click", goMenuFromTitle);
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.key === "/" && game && game.started && !game.gameOver) {
+      e.preventDefault();
+      const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "", nameClaimed: false };
+      if (!lb.playerName || !lb.nameClaimed) {
+        if (typeof addLog === "function") {
+          addLog("Claim a Ruler name in Hall of the Damned before using Realm Chat!", "warn");
+        }
+        const gateModal = document.getElementById("modal-claim-name");
+        if (gateModal) gateModal.classList.remove("hidden");
+        return;
+      }
+      const box = document.getElementById("realm-chat-box");
+      const input = document.getElementById("realm-chat-input");
+      if (box && input) {
+        box.classList.add("open");
+        input.focus();
+      }
+      return;
+    }
+    if (e.key === "Enter" || e.key === " ") {
+      goMenuFromTitle();
+    }
+  });
+  const btnNew = document.getElementById("btn-new-game");
+  if (btnNew) btnNew.addEventListener("click", launchNewKingdom);
+  const btnCont = document.getElementById("btn-continue-game");
+  if (btnCont) btnCont.addEventListener("click", continueSavedKingdom);
+  const btnLb = document.getElementById("btn-leaderboard");
+  if (btnLb) btnLb.addEventListener("click", openLeaderboardWithGate);
+  const btnInstr = document.getElementById("btn-instructions");
+  if (btnInstr) btnInstr.addEventListener("click", function () { showScreen("screen-instructions"); });
+  const btnSettings = document.getElementById("btn-settings");
+  if (btnSettings) btnSettings.addEventListener("click", function () { showScreen("screen-settings"); });
+  const backIds = ["btn-lb-back", "btn-instr-back", "btn-settings-back", "btn-gameover-menu", "btn-play-menu"];
+  backIds.forEach(function (id) {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.addEventListener("click", function () {
+        if (typeof persistSaveGame === "function" && game && !game.gameOver) persistSaveGame();
+        resetRealmChatSession();
+        refreshMainMenuButtons();
+        showScreen("screen-menu");
+        if (typeof startMenuMusic === "function") startMenuMusic();
+      });
+    }
+  });
+  const btnPause = document.getElementById("btn-pause");
+  if (btnPause) {
+    btnPause.addEventListener("click", function () {
+      isPaused = !isPaused;
+      btnPause.textContent = isPaused ? "▶ Resume" : "⏸ Pause";
+      const pauseModal = document.getElementById("modal-pause");
+      if (pauseModal) pauseModal.classList.toggle("hidden", !isPaused);
+    });
+  }
+  document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (t) { t.classList.remove("active"); });
+      tab.classList.add("active");
+      renderLeaderboardScreen(tab.dataset.cat || "days");
+    });
+  });
+  const btnClaimSubmit = document.getElementById("btn-claim-submit");
+  if (btnClaimSubmit) {
+    btnClaimSubmit.addEventListener("click", async function () {
+      const input = document.getElementById("input-claim-name");
+      const errEl = document.getElementById("claim-error-msg");
+      const rawName = input ? input.value.trim() : "";
+      if (!rawName || rawName.length < 2) {
+        if (errEl) errEl.textContent = "Name must be at least 2 characters.";
+        return;
+      }
+      if (typeof claimUniqueUsername === "function") {
+        const res = await claimUniqueUsername(rawName);
+        if (!res.ok) {
+          if (errEl) errEl.textContent = res.error || "Name unavailable.";
+          return;
+        }
+      }
+      const gateModal = document.getElementById("modal-claim-name");
+      if (gateModal) gateModal.classList.add("hidden");
+      refreshMainMenuButtons();
+      showScreen("screen-leaderboard");
+      renderLeaderboardScreen("days");
+    });
+  }
+  const btnClaimCancel = document.getElementById("btn-claim-cancel");
+  if (btnClaimCancel) {
+    btnClaimCancel.addEventListener("click", function () {
+      const gateModal = document.getElementById("modal-claim-name");
+      if (gateModal) gateModal.classList.add("hidden");
+    });
+  }
+  const btnSendRaid = document.getElementById("btn-send-raid");
+  if (btnSendRaid && typeof startAnimatedCampRaid === "function") {
+    btnSendRaid.addEventListener("click", startAnimatedCampRaid);
+  }
+  const closeIds = ["btn-close-raid-report", "btn-close-offline", "btn-close-neighbor", "btn-close-camp", "btn-close-merchant"];
+  closeIds.forEach(function (id) {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.addEventListener("click", function () {
+        const modal = btn.closest(".modal-overlay, .modal");
+        if (modal) modal.classList.add("hidden");
+      });
+    }
+  });
 }
-});
-const goMenuFromTitle = function () {
-const titleEl = document.getElementById("screen-title") || document.getElementById("screen-start");
-if (titleEl && (titleEl.classList.contains("active") || !titleEl.classList.contains("hidden"))) {
-refreshMainMenuButtons();
-showScreen("screen-menu");
-if (typeof startMenuMusic === "function") startMenuMusic();
-}
-};
-const titleScreen = document.getElementById("screen-title") || document.getElementById("screen-start");
-const titlePrompt = document.getElementById("title-start-prompt");
-if (titleScreen) {
-titleScreen.style.cursor = "pointer";
-titleScreen.addEventListener("click", goMenuFromTitle);
-titleScreen.addEventListener("touchstart", goMenuFromTitle, { passive: true });
-}
-if (titlePrompt) {
-titlePrompt.style.cursor = "pointer";
-titlePrompt.addEventListener("click", goMenuFromTitle);
-}
-document.addEventListener("keydown", function (e) {
-if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
-if (e.key === "/" && game && game.started && !game.gameOver) {
-e.preventDefault();
-const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { playerName: "", nameClaimed: false };
-if (!lb.playerName || !lb.nameClaimed) {
-if (typeof addLog === "function") {
-addLog("Claim a Ruler name in Hall of the Damned before using Realm Chat!", "warn");
-}
-const gateModal = document.getElementById("modal-claim-name");
-if (gateModal) gateModal.classList.remove("hidden");
-return;
-}
-const box = document.getElementById("realm-chat-box");
-const input = document.getElementById("realm-chat-input");
-if (box && input) {
-box.classList.add("open");
-input.focus();
-}
-return;
-}
-if (e.key === "Enter" || e.key === " ") {
-goMenuFromTitle();
-}
-});
-const btnNew = document.getElementById("btn-new-game");
-if (btnNew) btnNew.addEventListener("click", launchNewKingdom);
-const btnCont = document.getElementById("btn-continue-game");
-if (btnCont) btnCont.addEventListener("click", continueSavedKingdom);
-const btnLb = document.getElementById("btn-leaderboard");
-if (btnLb) btnLb.addEventListener("click", openLeaderboardWithGate);
-const btnInstr = document.getElementById("btn-instructions");
-if (btnInstr) btnInstr.addEventListener("click", function () { showScreen("screen-instructions"); });
-const btnSettings = document.getElementById("btn-settings");
-if (btnSettings) btnSettings.addEventListener("click", function () { showScreen("screen-settings"); });
-const backIds = ["btn-lb-back", "btn-instr-back", "btn-settings-back", "btn-gameover-menu", "btn-play-menu"];
-backIds.forEach(function (id) {
-const btn = document.getElementById(id);
-if (btn) {
-btn.addEventListener("click", function () {
-if (typeof persistSaveGame === "function" && game && !game.gameOver) persistSaveGame();
-resetRealmChatSession();
-refreshMainMenuButtons();
-showScreen("screen-menu");
-if (typeof startMenuMusic === "function") startMenuMusic();
-});
-}
-});
-const btnPause = document.getElementById("btn-pause");
-if (btnPause) {
-btnPause.addEventListener("click", function () {
-isPaused = !isPaused;
-btnPause.textContent = isPaused ? "▶ Resume" : "⏸ Pause";
-const pauseModal = document.getElementById("modal-pause");
-if (pauseModal) pauseModal.classList.toggle("hidden", !isPaused);
-});
-}
-document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (tab) {
-tab.addEventListener("click", function () {
-document.querySelectorAll(".lb-tab, .btn-lb-tab").forEach(function (t) { t.classList.remove("active"); });
-tab.classList.add("active");
-renderLeaderboardScreen(tab.dataset.cat || "days");
-});
-});
-const btnClaimSubmit = document.getElementById("btn-claim-submit");
-if (btnClaimSubmit) {
-btnClaimSubmit.addEventListener("click", async function () {
-const input = document.getElementById("input-claim-name");
-const errEl = document.getElementById("claim-error-msg");
-const rawName = input ? input.value.trim() : "";
-if (!rawName || rawName.length < 2) {
-if (errEl) errEl.textContent = "Name must be at least 2 characters.";
-return;
-}
-if (typeof claimUniqueUsername === "function") {
-const res = await claimUniqueUsername(rawName);
-if (!res.ok) {
-if (errEl) errEl.textContent = res.error || "Name unavailable.";
-return;
-}
-}
-const gateModal = document.getElementById("modal-claim-name");
-if (gateModal) gateModal.classList.add("hidden");
-refreshMainMenuButtons();
-showScreen("screen-leaderboard");
-renderLeaderboardScreen("days");
-});
-}
-const btnClaimCancel = document.getElementById("btn-claim-cancel");
-if (btnClaimCancel) {
-btnClaimCancel.addEventListener("click", function () {
-const gateModal = document.getElementById("modal-claim-name");
-if (gateModal) gateModal.classList.add("hidden");
-});
-}
-const btnSendRaid = document.getElementById("btn-send-raid");
-if (btnSendRaid && typeof startAnimatedCampRaid === "function") {
-btnSendRaid.addEventListener("click", startAnimatedCampRaid);
-}
-const closeIds = ["btn-close-raid-report", "btn-close-offline", "btn-close-neighbor", "btn-close-camp", "btn-close-merchant"];
-closeIds.forEach(function (id) {
-const btn = document.getElementById(id);
-if (btn) {
-btn.addEventListener("click", function () {
-const modal = btn.closest(".modal-overlay, .modal");
-if (modal) modal.classList.add("hidden");
-});
-}
-});
-}
+
 if (document.readyState === "loading") {
-document.addEventListener("DOMContentLoaded", function () {
-if (typeof loadSettings === "function") loadSettings();
-if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
-bindAllUIEvents();
-refreshMainMenuButtons();
-requestAnimationFrame(gameLoop);
-});
+  document.addEventListener("DOMContentLoaded", function () {
+    if (typeof loadSettings === "function") loadSettings();
+    if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
+    bindAllUIEvents();
+    refreshMainMenuButtons();
+    requestAnimationFrame(gameLoop);
+  });
 } else {
-if (typeof loadSettings === "function") loadSettings();
-if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
-bindAllUIEvents();
-refreshMainMenuButtons();
-requestAnimationFrame(gameLoop);
+  if (typeof loadSettings === "function") loadSettings();
+  if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
+  bindAllUIEvents();
+  refreshMainMenuButtons();
+  requestAnimationFrame(gameLoop);
 }
