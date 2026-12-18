@@ -1,5 +1,5 @@
 // ==========================================
-// KINGDOM OF THE DAMNED - MAIN PART 2A (HUD, MIGHT PILL, CONSTRUCTION & RAIDS)
+// KINGDOM OF THE DAMNED - MAIN PART 2A (HUD, CONSTRUCTION, HAPPINESS & RAIDS)
 // ==========================================
 
 function addLog(msg, type = "info") {
@@ -18,7 +18,7 @@ function addLog(msg, type = "info") {
 }
 
 function getMaxPop() {
-  return game ? 2 + (game.homes || 2) * 4 : 10;
+  return game ? (game.homes || 2) * 4 : 8;
 }
 
 function getIdleWorkers() {
@@ -65,18 +65,18 @@ function refreshAffordabilityStates() {
   if (!game) return;
   document.querySelectorAll("#construction-list .build-card").forEach(function (card) {
     const btn = card.querySelector("button.btn-build");
-    if (!btn || !btn._checkAffordable) return;
-    const can = btn._checkAffordable();
-    btn.disabled = !can;
-    btn.classList.toggle("disabled", !can);
-
-    if (card.dataset.key === "reactor" && game.reactorBuilt) {
+    if (btn && btn._checkAffordable) {
+      const can = btn._checkAffordable();
+      btn.disabled = !can;
+      btn.classList.toggle("disabled", !can);
+    }
+    if (card.dataset.cardKey === "reactor" && game.reactorBuilt) {
       const titleEl = card.querySelector(".build-title");
       if (titleEl) {
-        titleEl.textContent =
-          "☢️ Nuclear Reactor (" +
-          (game.reactorFuelTimer > 0 ? "Active: " + Math.ceil(game.reactorFuelTimer) + "s" : "Unfueled") +
-          ")";
+        const statusTxt = (game.reactorFuelTimer || 0) > 0
+          ? "Active: " + formatTimeLeft(game.reactorFuelTimer)
+          : "Unfueled";
+        titleEl.textContent = "☢️ Nuclear Reactor (" + statusTxt + ")";
       }
     }
   });
@@ -95,16 +95,18 @@ function refreshAffordabilityStates() {
   });
 }
 
-function ensureMightHudPill(happyEl) {
-  if (!happyEl || !happyEl.parentElement) return null;
+function ensureMightHUDPill() {
   let mightEl = document.getElementById("hud-might");
-  if (!mightEl) {
-    mightEl = document.createElement("span");
-    mightEl.id = "hud-might";
-    mightEl.className = "hud-pill might-pill";
-    mightEl.style.cursor = "help";
-    happyEl.insertAdjacentElement("afterend", mightEl);
-  }
+  if (mightEl) return mightEl;
+
+  const happyEl = document.getElementById("hud-happiness");
+  if (!happyEl || !happyEl.parentElement) return null;
+
+  mightEl = document.createElement("span");
+  mightEl.id = "hud-might";
+  mightEl.className = "hud-pill might-pill";
+  mightEl.textContent = "⚔️ 0";
+  happyEl.insertAdjacentElement("afterend", mightEl);
   return mightEl;
 }
 
@@ -152,27 +154,18 @@ function updateTopHUD() {
     happyEl.className = "happiness-pill " + (happy >= 75 ? "happy-high" : happy >= 45 ? "happy-mid" : "happy-low");
   }
 
-  const mightEl = ensureMightHudPill(happyEl);
-  if (mightEl) {
-    const mInfo = typeof getMightBreakdown === "function"
-      ? getMightBreakdown()
-      : { total: 0, soldiers: 0, armor: 0, walls: 0, towers: 0, boosts: 0 };
-    const rallyActive = typeof isRebuildRallyActive === "function" && isRebuildRallyActive();
-
+  const mightEl = ensureMightHUDPill();
+  if (mightEl && typeof calculateKingdomMight === "function") {
+    const curMight = calculateKingdomMight();
+    const rally = typeof isRebuildRallyActive === "function" && isRebuildRallyActive();
     if (game.isNight && (game.currentHordeMight || 0) > 0) {
-      const rem = mInfo.total - game.currentHordeMight;
-      const remLabel = (rem >= 0 ? "+" : "") + rem.toLocaleString();
-      mightEl.textContent = "⚔️ " + mInfo.total.toLocaleString() + " (" + remLabel + " vs Horde)";
-      mightEl.style.borderColor = rem >= 0 ? "#38bdf8" : "#f87171";
-      mightEl.style.color = rem >= 0 ? "#bae6fd" : "#fecaca";
-    } else if (rallyActive) {
-      mightEl.textContent = "⚔️ " + mInfo.total.toLocaleString() + " 🔥 RALLY";
-      mightEl.style.borderColor = "#f59e0b";
-      mightEl.style.color = "#fde68a";
+      const rem = curMight - game.currentHordeMight;
+      const sign = rem >= 0 ? "+" : "";
+      mightEl.textContent = "⚔️ " + curMight.toLocaleString() + " (" + sign + rem.toLocaleString() + ")";
+    } else if (rally) {
+      mightEl.textContent = "⚔️ " + curMight.toLocaleString() + " 🔥RALLY";
     } else {
-      mightEl.textContent = "⚔️ " + mInfo.total.toLocaleString();
-      mightEl.style.borderColor = "#d4af37";
-      mightEl.style.color = "#ffe082";
+      mightEl.textContent = "⚔️ " + curMight.toLocaleString();
     }
   }
 
@@ -272,12 +265,14 @@ function buildRightSidebarDOM() {
           game.workers[key] = (game.workers[key] || 0) + 1;
           buildRightSidebarDOM();
           buildLeftSidebarDOM();
+          updateTopHUD();
         }
       } else if (act === "sub") {
         if ((game.workers[key] || 0) > 0) {
           game.workers[key] -= 1;
           buildRightSidebarDOM();
           buildLeftSidebarDOM();
+          updateTopHUD();
         }
       } else if (act === "upg") {
         const lvl = game.levels[key] || 1;
@@ -291,6 +286,8 @@ function buildRightSidebarDOM() {
           buildRightSidebarDOM();
           buildLeftSidebarDOM();
           updateTopHUD();
+          if (typeof syncOnlineKingdomPresence === "function") syncOnlineKingdomPresence();
+          if (typeof syncLeaderboardToCloud === "function") syncLeaderboardToCloud();
         }
       }
     });
@@ -317,7 +314,6 @@ function buildLeftSidebarDOM() {
 
   const items = [
     {
-      key: "home",
       title: "🏠 Build Timber Home (" + game.homes + ")",
       desc: "+4 Max Population capacity & boosts Kingdom Happiness.",
       cost: homeCost,
@@ -330,7 +326,6 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "repair",
       title: "🧱 Repair Perimeter Wall",
       desc: repairNeeded > 0 ? "Restore " + repairNeeded + " missing Wall HP." : "Wall is at full integrity.",
       cost: repairCost,
@@ -344,7 +339,6 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "wall",
       title: "🏰 Upgrade to " + nextWall.tier + " Wall (∞)",
       desc: "Increases Wall HP to " + nextWall.maxHp + " & expands inner courtyard space!",
       cost: nextWall.cost,
@@ -359,7 +353,6 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "tower",
       title: "🗼 Build Watchtower (" + game.towers + ")",
       desc: "Auto-fires bolts at zombies near your walls every night.",
       cost: towerCost,
@@ -372,9 +365,8 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "shrine",
       title: "🗿 Copper Shrine (" + game.shrines + ")",
-      desc: "Increases Kingdom Happiness (+8% each) & boosts Kingdom Might.",
+      desc: "Increases Kingdom Happiness (+8% each) & workstation efficiency.",
       cost: shrineCost,
       btnText: "Build Shrine",
       onClick: function () {
@@ -385,7 +377,6 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "telescope",
       title: "🔭 " + curScope.name + " (Lv." + game.telescopeLevel + " → ∞)",
       desc: "Click the Telescope in your kingdom to toggle wide zoom & scan Abandoned Camps!",
       cost: scopeCost,
@@ -399,7 +390,6 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "camp",
       title: game.campBuilt ? "⚔️ Training Camp (Built)" : "⚔️ Build Training Camp",
       desc: "Assign workers to the Training Camp workstation to automatically train Soldiers.",
       cost: game.campBuilt ? null : getCampBuildCost(),
@@ -414,9 +404,8 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "smith",
       title: game.smithBuilt ? "🔨 Blacksmith Forge (Built)" : "🔨 Build Blacksmith",
-      desc: "Unlocks infinite Armor upgrades, Soldier damage scaling, and passive wall repairs.",
+      desc: "Unlocks infinite Armor upgrades and passive daylight wall repairs.",
       cost: game.smithBuilt ? null : getSmithBuildCost(),
       disabled: game.smithBuilt,
       btnText: game.smithBuilt ? "Built" : "Construct",
@@ -429,7 +418,6 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "armor",
       title: "⚔️ Forge " + nextArmor.name + " (∞)",
       desc: "Upgrades all Soldiers to " + nextArmor.hp + " HP & " + (nextArmor.dps || nextArmor.dmg) + " base DPS.",
       cost: nextArmor.cost,
@@ -443,7 +431,6 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "hospital",
       title: game.hospitalBuilt ? "🏥 Field Hospital (Lv." + game.hospitalLevel + ")" : "🏥 Build Field Hospital",
       desc: "Unlocks villager births (+25% birth speed per level) & boosts Happiness.",
       cost: getHospitalCost(),
@@ -464,9 +451,9 @@ function buildLeftSidebarDOM() {
     {
       key: "reactor",
       title: game.reactorBuilt
-        ? "☢️ Nuclear Reactor (" + (game.reactorFuelTimer > 0 ? "Active: " + Math.ceil(game.reactorFuelTimer) + "s" : "Unfueled") + ")"
+        ? "☢️ Nuclear Reactor (" + ((game.reactorFuelTimer || 0) > 0 ? "Active: " + formatTimeLeft(game.reactorFuelTimer) : "Unfueled") + ")"
         : "☢️ Build Nuclear Reactor",
-      desc: "Powers kingdom efficiency & Might by +35% when fueled with Uranium (1 ☢️ = +3m runtime).",
+      desc: "Powers kingdom efficiency by +35% & boosts Might when fueled with Uranium (1 ☢️ = +3m runtime).",
       cost: game.reactorBuilt ? { uranium: 1 } : getReactorBuildCost(),
       disabled: false,
       btnText: game.reactorBuilt ? "⛽ Add Uranium Fuel (+3m)" : "Construct",
@@ -477,12 +464,18 @@ function buildLeftSidebarDOM() {
           spendCost(c);
           game.reactorBuilt = true;
           game.reactorFuelTimer = 180;
-          addLog("Nuclear Reactor online! +35% kingdom efficiency & Might!", "good");
+          addLog("Nuclear Reactor online! +35% kingdom efficiency & Might boost!", "good");
         } else {
           if ((game.resources.uranium || 0) < 1) return;
           game.resources.uranium -= 1;
           game.reactorFuelTimer = (game.reactorFuelTimer || 0) + 180;
-          addLog("Fueled Nuclear Reactor (+3m)! Total runtime: " + Math.ceil(game.reactorFuelTimer) + "s.", "good");
+          if (typeof calculateKingdomMight === "function") {
+            calculateKingdomMight();
+          }
+          if (typeof recordRunToLeaderboard === "function") {
+            recordRunToLeaderboard(false);
+          }
+          addLog("Fueled Nuclear Reactor (+3m)! Total runtime: " + formatTimeLeft(game.reactorFuelTimer) + ".", "good");
         }
       }
     }
@@ -500,7 +493,7 @@ function buildLeftSidebarDOM() {
 
     const card = document.createElement("div");
     card.className = "build-card";
-    if (item.key) card.dataset.key = item.key;
+    if (item.key) card.dataset.cardKey = item.key;
     card.innerHTML =
       '<div class="build-title">' + item.title + "</div>" +
       '<div class="build-desc">' + item.desc + "</div>" +
@@ -516,9 +509,14 @@ function buildLeftSidebarDOM() {
         if (!checkAffordable()) return;
         if (typeof playHammerClankSfx === "function") playHammerClankSfx();
         item.onClick();
+        if (typeof calculateKingdomMight === "function") calculateKingdomMight();
+        if (typeof recordRunToLeaderboard === "function") recordRunToLeaderboard(false);
         buildLeftSidebarDOM();
         buildRightSidebarDOM();
         updateTopHUD();
+        if (typeof persistSaveGame === "function") persistSaveGame();
+        if (typeof syncOnlineKingdomPresence === "function") syncOnlineKingdomPresence();
+        if (typeof syncLeaderboardToCloud === "function") syncLeaderboardToCloud();
       });
     }
     container.appendChild(card);
@@ -646,9 +644,9 @@ function openNeighborInspectModal(neighbor) {
     : (WALL_TIERS[neighbor.wall_index] || WALL_TIERS[0]);
   const wallTier = info ? info.tier : "Wood";
   const statusStr = neighbor.is_night ? "🌙 Night" : "☀️ Day";
-  const mStr = Number(neighbor.might || 0).toLocaleString();
+  const mightStr = "⚔️ " + (Number(neighbor.might) || 0).toLocaleString() + " Might";
   addLog(
-    '🏰 Allied Kingdom "' + neighbor.name + '" — ⚔️ ' + mStr + " Might | Day " + neighbor.day + " | " + wallTier + " Wall | Pop: " + neighbor.pop + " | Soldiers: " + neighbor.soldiers + " | Towers: " + neighbor.towers + " (" + statusStr + ")",
+    '🏰 Allied Kingdom "' + neighbor.name + '" — ' + mightStr + " | Day " + neighbor.day + " | " + wallTier + " Wall | Pop: " + neighbor.pop + " | Soldiers: " + neighbor.soldiers + " | Towers: " + neighbor.towers + " (" + statusStr + ")",
     "good"
   );
 }
