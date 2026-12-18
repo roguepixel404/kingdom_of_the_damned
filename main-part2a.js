@@ -18,7 +18,7 @@ function addLog(msg, type = "info") {
 }
 
 function getMaxPop() {
-  return game ? (game.homes || 2) * 4 : 8;
+  return game ? 2 + (game.homes || 2) * 4 : 10;
 }
 
 function getIdleWorkers() {
@@ -70,13 +70,15 @@ function refreshAffordabilityStates() {
       btn.disabled = !can;
       btn.classList.toggle("disabled", !can);
     }
-    if (card.dataset.cardKey === "reactor" && game.reactorBuilt) {
-      const titleEl = card.querySelector(".build-title");
-      if (titleEl) {
-        const statusTxt = (game.reactorFuelTimer || 0) > 0
+    const titleEl = card.querySelector(".build-title");
+    if (titleEl && titleEl.dataset.reactorTitle === "1") {
+      if (game.reactorBuilt) {
+        const fuelStr = game.reactorFuelTimer > 0
           ? "Active: " + formatTimeLeft(game.reactorFuelTimer)
           : "Unfueled";
-        titleEl.textContent = "☢️ Nuclear Reactor (" + statusTxt + ")";
+        titleEl.textContent = "☢️ Nuclear Reactor (" + fuelStr + ")";
+      } else {
+        titleEl.textContent = "☢️ Build Nuclear Reactor";
       }
     }
   });
@@ -95,17 +97,16 @@ function refreshAffordabilityStates() {
   });
 }
 
-function ensureMightHUDPill() {
+function ensureMightHudPill() {
   let mightEl = document.getElementById("hud-might");
   if (mightEl) return mightEl;
-
   const happyEl = document.getElementById("hud-happiness");
   if (!happyEl || !happyEl.parentElement) return null;
 
   mightEl = document.createElement("span");
   mightEl.id = "hud-might";
-  mightEl.className = "hud-pill might-pill";
-  mightEl.textContent = "⚔️ 0";
+  mightEl.className = "might-pill";
+  mightEl.textContent = "⚔️ 0 / 0 Peak";
   happyEl.insertAdjacentElement("afterend", mightEl);
   return mightEl;
 }
@@ -134,6 +135,9 @@ function updateTopHUD() {
   const popEl = document.getElementById("hud-pop");
   if (popEl) popEl.textContent = totalPop + "/" + maxPop + " (" + (game.babies || 0) + "👶)";
 
+  const idleBanner = document.getElementById("idle-workers-count");
+  if (idleBanner) idleBanner.textContent = getIdleWorkers();
+
   const wallTier = typeof getWallTierInfo === "function"
     ? getWallTierInfo(game.wallIndex)
     : ((typeof WALL_TIERS !== "undefined" && WALL_TIERS[game.wallIndex]) || { tier: "Wood", maxHp: 100 });
@@ -154,19 +158,23 @@ function updateTopHUD() {
     happyEl.className = "happiness-pill " + (happy >= 75 ? "happy-high" : happy >= 45 ? "happy-mid" : "happy-low");
   }
 
-  const mightEl = ensureMightHUDPill();
-  if (mightEl && typeof calculateKingdomMight === "function") {
-    const curMight = calculateKingdomMight();
-    const rally = typeof isRebuildRallyActive === "function" && isRebuildRallyActive();
-    if (game.isNight && (game.currentHordeMight || 0) > 0) {
-      const rem = curMight - game.currentHordeMight;
+  const mightEl = ensureMightHudPill();
+  if (mightEl) {
+    const might = typeof calculateKingdomMight === "function" ? calculateKingdomMight() : 0;
+    const lb = typeof loadLeaderboardData === "function" ? loadLeaderboardData() : { bestMight: 0 };
+    const peakMight = Math.max(game.peakMight || 0, lb.bestMight || 0, might);
+    game.peakMight = peakMight;
+
+    const rallyActive = typeof isRebuildRallyActive === "function" && isRebuildRallyActive();
+    let label = "⚔️ " + might.toLocaleString() + " / " + peakMight.toLocaleString() + " Peak";
+    if (game.isNight && (game.currentHordeMight || 0) > 0 && Array.isArray(game.enemies) && game.enemies.length > 0) {
+      const rem = might - game.currentHordeMight;
       const sign = rem >= 0 ? "+" : "";
-      mightEl.textContent = "⚔️ " + curMight.toLocaleString() + " (" + sign + rem.toLocaleString() + ")";
-    } else if (rally) {
-      mightEl.textContent = "⚔️ " + curMight.toLocaleString() + " 🔥RALLY";
-    } else {
-      mightEl.textContent = "⚔️ " + curMight.toLocaleString();
+      label += " (Edge: " + sign + rem.toLocaleString() + ")";
+    } else if (rallyActive) {
+      label += " 🔥 RALLY";
     }
+    mightEl.textContent = label;
   }
 
   const phaseIcon = document.getElementById("hud-phase-icon");
@@ -202,6 +210,24 @@ function updateTopHUD() {
 }
 window.updateHUD = updateTopHUD;
 window.updateNumbersOnly = updateTopHUD;
+
+function syncAfterPlayerAction() {
+  if (typeof calculateKingdomMight === "function") {
+    calculateKingdomMight();
+  }
+  if (typeof recordRunToLeaderboard === "function") {
+    recordRunToLeaderboard(false);
+  }
+  if (typeof syncLeaderboardToCloud === "function") {
+    syncLeaderboardToCloud();
+  }
+  if (typeof syncOnlineKingdomPresence === "function") {
+    syncOnlineKingdomPresence();
+  }
+  if (typeof persistSaveGame === "function") {
+    persistSaveGame();
+  }
+}
 
 function buildRightSidebarDOM() {
   const container = document.getElementById("workstations-list");
@@ -266,6 +292,7 @@ function buildRightSidebarDOM() {
           buildRightSidebarDOM();
           buildLeftSidebarDOM();
           updateTopHUD();
+          syncAfterPlayerAction();
         }
       } else if (act === "sub") {
         if ((game.workers[key] || 0) > 0) {
@@ -273,6 +300,7 @@ function buildRightSidebarDOM() {
           buildRightSidebarDOM();
           buildLeftSidebarDOM();
           updateTopHUD();
+          syncAfterPlayerAction();
         }
       } else if (act === "upg") {
         const lvl = game.levels[key] || 1;
@@ -286,8 +314,7 @@ function buildRightSidebarDOM() {
           buildRightSidebarDOM();
           buildLeftSidebarDOM();
           updateTopHUD();
-          if (typeof syncOnlineKingdomPresence === "function") syncOnlineKingdomPresence();
-          if (typeof syncLeaderboardToCloud === "function") syncLeaderboardToCloud();
+          syncAfterPlayerAction();
         }
       }
     });
@@ -311,6 +338,10 @@ function buildLeftSidebarDOM() {
   const scopeCost = nextScope.cost;
 
   const nextArmor = typeof getArmorTierInfo === "function" ? getArmorTierInfo(game.armorIndex + 1) : ARMOR_TIERS[game.armorIndex + 1];
+
+  const reactorFuelStr = game.reactorFuelTimer > 0
+    ? "Active: " + formatTimeLeft(game.reactorFuelTimer)
+    : "Unfueled";
 
   const items = [
     {
@@ -449,10 +480,10 @@ function buildLeftSidebarDOM() {
       }
     },
     {
-      key: "reactor",
       title: game.reactorBuilt
-        ? "☢️ Nuclear Reactor (" + ((game.reactorFuelTimer || 0) > 0 ? "Active: " + formatTimeLeft(game.reactorFuelTimer) : "Unfueled") + ")"
+        ? "☢️ Nuclear Reactor (" + reactorFuelStr + ")"
         : "☢️ Build Nuclear Reactor",
+      isReactor: true,
       desc: "Powers kingdom efficiency by +35% & boosts Might when fueled with Uranium (1 ☢️ = +3m runtime).",
       cost: game.reactorBuilt ? { uranium: 1 } : getReactorBuildCost(),
       disabled: false,
@@ -464,18 +495,12 @@ function buildLeftSidebarDOM() {
           spendCost(c);
           game.reactorBuilt = true;
           game.reactorFuelTimer = 180;
-          addLog("Nuclear Reactor online! +35% kingdom efficiency & Might boost!", "good");
+          addLog("Nuclear Reactor online! +35% kingdom efficiency & Might boost active!", "good");
         } else {
           if ((game.resources.uranium || 0) < 1) return;
           game.resources.uranium -= 1;
           game.reactorFuelTimer = (game.reactorFuelTimer || 0) + 180;
-          if (typeof calculateKingdomMight === "function") {
-            calculateKingdomMight();
-          }
-          if (typeof recordRunToLeaderboard === "function") {
-            recordRunToLeaderboard(false);
-          }
-          addLog("Fueled Nuclear Reactor (+3m)! Total runtime: " + formatTimeLeft(game.reactorFuelTimer) + ".", "good");
+          addLog("Fueled Nuclear Reactor (+3m)! Active runtime: " + formatTimeLeft(game.reactorFuelTimer) + ".", "good");
         }
       }
     }
@@ -493,9 +518,8 @@ function buildLeftSidebarDOM() {
 
     const card = document.createElement("div");
     card.className = "build-card";
-    if (item.key) card.dataset.cardKey = item.key;
     card.innerHTML =
-      '<div class="build-title">' + item.title + "</div>" +
+      '<div class="build-title"' + (item.isReactor ? ' data-reactor-title="1"' : '') + '>' + item.title + "</div>" +
       '<div class="build-desc">' + item.desc + "</div>" +
       (item.cost ? '<div class="build-cost">' + formatCostStr(item.cost) + "</div>" : "") +
       '<button class="btn-build ' + (isDisabled ? "disabled" : "") + '"' + (isDisabled ? " disabled" : "") + ">" +
@@ -509,14 +533,10 @@ function buildLeftSidebarDOM() {
         if (!checkAffordable()) return;
         if (typeof playHammerClankSfx === "function") playHammerClankSfx();
         item.onClick();
-        if (typeof calculateKingdomMight === "function") calculateKingdomMight();
-        if (typeof recordRunToLeaderboard === "function") recordRunToLeaderboard(false);
         buildLeftSidebarDOM();
         buildRightSidebarDOM();
         updateTopHUD();
-        if (typeof persistSaveGame === "function") persistSaveGame();
-        if (typeof syncOnlineKingdomPresence === "function") syncOnlineKingdomPresence();
-        if (typeof syncLeaderboardToCloud === "function") syncLeaderboardToCloud();
+        syncAfterPlayerAction();
       });
     }
     container.appendChild(card);
@@ -617,6 +637,7 @@ function tickActiveCampRaid(dt) {
         updateTopHUD();
         buildRightSidebarDOM();
         buildLeftSidebarDOM();
+        syncAfterPlayerAction();
       }
     }
   }
@@ -629,10 +650,10 @@ function showRaidReportPopup(campName, lootLines, casualties) {
   if (!modal || !msg || !list) return;
   msg.textContent = "Your soldiers scavenged " + campName + " and got the following loot:";
   list.innerHTML = lootLines.length > 0
-    ? lootLines.map(function (line) { return "<div>✨ " + line + "</div>"; }).join("")
-    : "<div>No usable supplies remained in the ruins.</div>";
+    ? lootLines.map(function (line) { return '<div>✨ ' + line + "</div>"; }).join("")
+    : '<div>No usable supplies remained in the ruins.</div>';
   if (casualties > 0) {
-    list.innerHTML += "<div>💀 Casualties: " + casualties + " Soldier(s) fell in battle.</div>";
+    list.innerHTML += '<div>💀 Casualties: ' + casualties + " Soldier(s) fell in battle.</div>";
   }
   modal.classList.remove("hidden");
 }
@@ -644,9 +665,9 @@ function openNeighborInspectModal(neighbor) {
     : (WALL_TIERS[neighbor.wall_index] || WALL_TIERS[0]);
   const wallTier = info ? info.tier : "Wood";
   const statusStr = neighbor.is_night ? "🌙 Night" : "☀️ Day";
-  const mightStr = "⚔️ " + (Number(neighbor.might) || 0).toLocaleString() + " Might";
+  const mightVal = Number(neighbor.might) || 0;
   addLog(
-    '🏰 Allied Kingdom "' + neighbor.name + '" — ' + mightStr + " | Day " + neighbor.day + " | " + wallTier + " Wall | Pop: " + neighbor.pop + " | Soldiers: " + neighbor.soldiers + " | Towers: " + neighbor.towers + " (" + statusStr + ")",
+    '🏰 Allied Kingdom "' + neighbor.name + '" — ⚔️ Might: ' + mightVal.toLocaleString() + " | Day " + neighbor.day + " | " + wallTier + " Wall | Pop: " + neighbor.pop + " | Soldiers: " + neighbor.soldiers + " | Towers: " + neighbor.towers + " (" + statusStr + ")",
     "good"
   );
 }
