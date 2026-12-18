@@ -5,14 +5,33 @@ const NEIGHBOR_HITBOXES = [];
 const CAMP_HITBOXES = [];
 
 function getCampWorldPos(camp, wb) {
+  const halfDiag = Math.hypot(wb.w || 400, wb.h || 300) * 0.5;
+  const minSafeDist = halfDiag + 135;
+
   if (typeof camp.angle === "number" && typeof camp.dist === "number") {
+    if (camp.dist < minSafeDist) {
+      camp.dist = minSafeDist + 35 + ((camp.tier || 1) * 20);
+    }
     return {
       x: wb.cx + Math.cos(camp.angle) * camp.dist,
       y: wb.cy + Math.sin(camp.angle) * camp.dist
     };
   }
-  return { x: camp.x || wb.cx + 320, y: camp.y || wb.cy };
+
+  let cx = camp.x || wb.cx + 320;
+  let cy = camp.y || wb.cy;
+  const ang = Math.atan2(cy - wb.cy, cx - wb.cx);
+  const curDist = Math.hypot(cx - wb.cx, cy - wb.cy);
+  if (curDist < minSafeDist) {
+    const newDist = minSafeDist + 35;
+    camp.angle = ang;
+    camp.dist = newDist;
+    cx = wb.cx + Math.cos(ang) * newDist;
+    cy = wb.cy + Math.sin(ang) * newDist;
+  }
+  return { x: cx, y: cy };
 }
+
 
 function getKingdomTowerCoords(wb) {
   const all = [
