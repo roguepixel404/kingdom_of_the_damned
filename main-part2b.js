@@ -16,7 +16,7 @@ let isSendingChat = false;
 function formatOrdinalRank(n) {
   const s = ["th", "st", "nd", "rd"];
   const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  return n + (s[(v - 20) % 100] || s[v] || s[0]);
 }
 
 function gameLoop(now) {
@@ -200,18 +200,6 @@ function updateEconomyAndSpoilage(dt) {
       res.meals = Math.min(220, (res.meals || 0) + cooked * 1.45);
     }
 
-    if (game.campBuilt && (w.camp || 0) > 0 && getIdleWorkers() > 0 && res.meals >= 15 && res.iron >= 5) {
-      game.trainTimer = (game.trainTimer || 0) + (w.camp || 0) * (1 + ((lv.camp || 1) - 1) * 0.25) * rally.train * dt;
-      if (game.trainTimer >= 12) {
-        game.trainTimer = 0;
-        res.meals -= 15;
-        res.iron -= 5;
-        game.civilians -= 1;
-        game.soldiers += 1;
-        if (typeof addLog === "function") addLog("Training Camp trained a new Soldier!", "good");
-      }
-    }
-
     const wallTierObj = typeof getWallTierInfo === "function" ? getWallTierInfo(game.wallIndex) : (WALL_TIERS[game.wallIndex] || WALL_TIERS[0]);
     const wallMax = wallTierObj.maxHp;
     if (game.smithBuilt && (w.smith || 0) > 0 && game.wallHp < wallMax) {
@@ -244,14 +232,21 @@ function updatePopulationAndCamps(dt) {
     : { active: false, gather: 1, train: 1, repair: 1, birth: 1 };
 
   if (Array.isArray(game.babyGrowList) && game.babyGrowList.length > 0) {
+    let grewCount = 0;
     for (let i = game.babyGrowList.length - 1; i >= 0; i--) {
       game.babyGrowList[i] -= dt * rally.birth;
       if (game.babyGrowList[i] <= 0) {
         game.babyGrowList.splice(i, 1);
         game.babies = Math.max(0, (game.babies || 0) - 1);
         game.civilians = (game.civilians || 0) + 1;
-        if (typeof addLog === "function") addLog("A child has grown into an adult villager!", "good");
+        grewCount += 1;
+        if (typeof addLog === "function") addLog("🧑 A child grew into an adult villager! (" + getIdleWorkers() + " idle)", "good");
       }
+    }
+    if (grewCount > 0) {
+      if (typeof buildRightSidebarDOM === "function") buildRightSidebarDOM();
+      if (typeof buildLeftSidebarDOM === "function") buildLeftSidebarDOM();
+      if (typeof updateTopHUD === "function") updateTopHUD();
     }
   }
 
@@ -262,7 +257,8 @@ function updatePopulationAndCamps(dt) {
       game.reproTimer = 0;
       game.babies = (game.babies || 0) + 1;
       game.babyGrowList.push(90);
-      if (typeof addLog === "function") addLog("A baby was born at the Field Hospital!", "good");
+      if (typeof addLog === "function") addLog("👶 A baby was born at the Field Hospital!", "good");
+      if (typeof updateTopHUD === "function") updateTopHUD();
     }
   }
 
