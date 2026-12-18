@@ -565,19 +565,32 @@ function renderLeaderboardScreen(category = "days") {
           const rankNum = idx + 1;
           const isMe = lb.playerName && r.name && lb.playerName.toLowerCase() === r.name.toLowerCase();
           const topClass = rankNum <= 3 ? " lb-top" + rankNum : "";
+
+          const daysVal = (r.days || 1) + " Days";
+          const enemiesVal = (r.enemies || 0) + " Slain";
+          const bossesVal = (r.bosses || 0) + " Bosses";
+          const popVal = (r.pop || 5) + " Pop";
+
           const metric =
-            category === "enemies"
-              ? (r.enemies || 0) + " Slain"
-              : category === "bosses"
-              ? (r.bosses || 0) + " Bosses"
-              : category === "pop"
-              ? (r.pop || 5) + " Pop"
-              : (r.days || 1) + " Days";
+            category === "enemies" ? enemiesVal :
+            category === "bosses" ? bossesVal :
+            category === "pop" ? popVal :
+            daysVal;
+
+          const subParts = [];
+          if (category !== "days") subParts.push(daysVal);
+          if (category !== "enemies") subParts.push(enemiesVal);
+          if (category !== "bosses") subParts.push(bossesVal);
+          if (category !== "pop") subParts.push(popVal);
+
           const safeName = String(r.name || "Unknown").replace(/[<>&"]/g, "");
           return (
             '<div class="lb-row' + topClass + (isMe ? " lb-you" : "") + '">' +
               '<span class="lb-rank">' + getOrdinalRank(rankNum) + '</span>' +
-              '<span class="lb-name">' + safeName + (isMe ? " (You)" : "") + '</span>' +
+              '<span class="lb-name">' +
+                safeName + (isMe ? " (You)" : "") +
+                '<span class="lb-sub">' + subParts.join(" • ") + '</span>' +
+              '</span>' +
               '<span class="lb-score">' + metric + '</span>' +
             '</div>'
           );
