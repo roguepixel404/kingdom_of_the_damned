@@ -33,13 +33,53 @@ function resizeCanvas() {
 }
 window.addEventListener("resize", resizeCanvas);
 
+// Computes telescope sight radius in world units & zoom level for any telescope level (1 to infinity)
+window.getTelescopeScopeStats = function(teleLv) {
+  const lv = Math.max(0, Number(teleLv) || 0);
+  const wb = typeof getWallBounds === "function"
+    ? getWallBounds()
+    : { w: 620, h: 500, cx: 400, cy: 300 };
+  const wallOuterRadius = Math.hypot(wb.w, wb.h) * 0.5;
+
+  if (lv <= 0) {
+    return {
+      level: 0,
+      name: "Unbuilt Telescope",
+      sightRadius: wallOuterRadius + 240,
+      zoomMin: 0.72,
+      maxVisibleCamps: 0
+    };
+  }
+
+  let baseName = "Brass Spyglass";
+  if (lv >= 10) baseName = "Astral Void-Lens";
+  else if (lv >= 7) baseName = "Celestial Observatory";
+  else if (lv >= 5) baseName = "Aether Refractor";
+  else if (lv >= 3) baseName = "Far-Sight Scope";
+  else if (lv === 2) baseName = "Reinforced Spyglass";
+
+  // Sight radius expands further into the wilderness with every single upgrade
+  const sightRadius = Math.round(wallOuterRadius + 460 + lv * 340);
+  // Zooms out wider on each upgrade so the full revealed horizon fits comfortably on screen
+  const zoomMin = Math.max(0.08, Number((0.64 / (1 + lv * 0.24)).toFixed(3)));
+  const maxVisibleCamps = Math.min(12, 2 + lv);
+
+  return {
+    level: lv,
+    name: baseName,
+    sightRadius: sightRadius,
+    zoomMin: zoomMin,
+    maxVisibleCamps: maxVisibleCamps
+  };
+};
+
 if (canvas) {
   canvas.style.cursor = "grab";
 
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    window.userZoomMult = Math.max(0.25, Math.min(3.5, (window.userZoomMult || 1.0) * factor));
+    window.userZoomMult = Math.max(0.18, Math.min(3.5, (window.userZoomMult || 1.0) * factor));
   }, { passive: false });
 
   canvas.addEventListener("mousedown", (e) => {
@@ -57,7 +97,7 @@ if (canvas) {
     if (Math.hypot(dx, dy) > 4) dragMoved = true;
     dragLastPos = { x: e.clientX, y: e.clientY };
 
-    const zoom = window.cameraZoomOverride || getCameraZoom();
+    const zoom = getEffectiveZoom();
     window.cameraPan.x += dx / zoom;
     window.cameraPan.y += dy / zoom;
   });
@@ -93,24 +133,31 @@ function getWallBounds() {
 function getCameraZoom() {
   if (typeof game === "undefined" || !game) return window.userZoomMult || 1.0;
   const wallTier = game.wallIndex || 0;
-  const teleLv = game.telescopeLevel || (game.levels && game.levels.telescope) || 0;
-  let teleZoom = 1.0;
-  if (teleLv > 0) {
-    const info = typeof getTelescopeTierInfo === "function"
-      ? getTelescopeTierInfo(teleLv)
-      : { zoom: Math.max(0.14, 0.85 - teleLv * 0.08) };
-    if (info && typeof info.zoom === "number") {
-      teleZoom = info.zoom;
-    }
-  }
   const wallScale = 1 / (1 + wallTier * 0.65);
-  const autoZoom = teleZoom * wallScale;
-  return Math.max(0.06, Math.min(3.5, autoZoom * (window.userZoomMult || 1.0)));
+
+  if (window._telescopeZoomedOut) {
+    const teleLv = game.telescopeLevel || (game.levels && game.levels.telescope) || 1;
+    const scope = window.getTelescopeScopeStats(teleLv);
+    const scopeZoom = scope.zoomMin * wallScale;
+    return Math.max(0.05, Math.min(3.5, scopeZoom * (window.userZoomMult || 1.0)));
+  }
+
+  return Math.max(0.06, Math.min(3.5, wallScale * (window.userZoomMult || 1.0)));
 }
+
+function getEffectiveZoom() {
+  if (typeof window.cameraZoomOverride === "number" && window.cameraZoomOverride > 0) {
+    const wallTier = (typeof game !== "undefined" && game) ? (game.wallIndex || 0) : 0;
+    const wallScale = 1 / (1 + wallTier * 0.65);
+    return Math.max(0.05, Math.min(3.5, window.cameraZoomOverride * wallScale * (window.userZoomMult || 1.0)));
+  }
+  return getCameraZoom();
+}
+window.getEffectiveZoom = getEffectiveZoom;
 
 function screenToWorld(sx, sy) {
   if (!canvas) return { x: sx, y: sy };
-  const zoom = window.cameraZoomOverride || getCameraZoom();
+  const zoom = getEffectiveZoom();
   const cx = canvas.width / 2;
   const cy = canvas.height / 2;
   const pan = window.cameraPan || { x: 0, y: 0 };

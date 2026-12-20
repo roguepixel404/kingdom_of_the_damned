@@ -1,4 +1,4 @@
-// render-part2.js - Canvas world rendering, 16-bit structures, night sheltering & drag/click handlers
+// render-part2.js - Canvas world rendering, 16-bit structures, telescope fog-of-war & click handlers
 
 const BUILDING_HITBOXES = {};
 const NEIGHBOR_HITBOXES = [];
@@ -23,11 +23,12 @@ function getCampCurrentMightValue(camp) {
 
 function getCampWorldPos(camp, wb) {
   const halfDiag = Math.hypot(wb.w || 400, wb.h || 300) * 0.5;
-  const minSafeDist = halfDiag + 135;
+  const tier = Math.max(1, Number(camp.tier) || 1);
+  const minSafeDist = halfDiag + 180 + (tier - 1) * 280;
 
   if (typeof camp.angle === "number" && typeof camp.dist === "number") {
     if (camp.dist < minSafeDist) {
-      camp.dist = minSafeDist + 35 + ((camp.tier || 1) * 20);
+      camp.dist = minSafeDist + 40;
     }
     return {
       x: wb.cx + Math.cos(camp.angle) * camp.dist,
@@ -40,7 +41,7 @@ function getCampWorldPos(camp, wb) {
   const ang = Math.atan2(cy - wb.cy, cx - wb.cx);
   const curDist = Math.hypot(cx - wb.cx, cy - wb.cy);
   if (curDist < minSafeDist) {
-    const newDist = minSafeDist + 35;
+    const newDist = minSafeDist + 40;
     camp.angle = ang;
     camp.dist = newDist;
     cx = wb.cx + Math.cos(ang) * newDist;
@@ -49,6 +50,31 @@ function getCampWorldPos(camp, wb) {
   return { x: cx, y: cy };
 }
 
+function getActiveTelescopeInfo() {
+  const teleLv = (typeof game !== "undefined" && game) ? (game.telescopeLevel || 0) : 0;
+  if (typeof window.getTelescopeScopeStats === "function") {
+    return window.getTelescopeScopeStats(teleLv);
+  }
+  return {
+    level: teleLv,
+    name: teleLv > 0 ? "Telescope" : "Unbuilt Telescope",
+    sightRadius: 750 + teleLv * 340,
+    zoomMin: Math.max(0.08, 0.64 / (1 + teleLv * 0.24)),
+    maxVisibleCamps: 2 + teleLv
+  };
+}
+
+function isCampSpottedByTelescope(camp, wb) {
+  if (!camp || camp.cleared) return false;
+  if (game && game.activeRaid && game.activeRaid.campId === camp.id) return true;
+  const teleLv = (game && game.telescopeLevel) || 0;
+  if (teleLv <= 0) return false;
+
+  const pos = getCampWorldPos(camp, wb);
+  const distFromCenter = Math.hypot(pos.x - wb.cx, pos.y - wb.cy);
+  const scope = getActiveTelescopeInfo();
+  return distFromCenter <= scope.sightRadius;
+}
 
 function getKingdomTowerCoords(wb) {
   const all = [
@@ -99,9 +125,50 @@ function drawBuildingBox(key, label, x, y, w, h, color, borderColor, levelText =
   ctx.fillText(label + " " + levelText, x + w / 2, y + h - 6);
 }
 
-function drawNeighborKingdoms() {
+function drawTelescopeHorizon(wb) {
+  if (!game || (game.telescopeLevel || 0) <= 0) return;
+  const scope = getActiveTelescopeInfo();
+  const r = scope.sightRadius;
+
+  // Shroud unexplored wilderness beyond the Telescope's current sight radius
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(wb.cx - 25000, wb.cy - 25000, 50000, 50000);
+  ctx.arc(wb.cx, wb.cy, r, 0, Math.PI * 2, true);
+  ctx.fillStyle = window._telescopeZoomedOut ? "rgba(4, 6, 12, 0.62)" : "rgba(4, 6, 12, 0.35)";
+  ctx.fill();
+
+  // Dashed cyan sight-range ring showing the edge of the Telescope's reach
+  ctx.strokeStyle = window._telescopeZoomedOut ? "rgba(56, 189, 248, 0.72)" : "rgba(56, 189, 248, 0.32)";
+  ctx.lineWidth = window._telescopeZoomedOut ? 4 : 2;
+  ctx.setLineDash([18, 12]);
+  ctx.beginPath();
+  ctx.arc(wb.cx, wb.cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (window._telescopeZoomedOut) {
+    const activeZoom = typeof getEffectiveZoom === "function" ? getEffectiveZoom() : 0.4;
+    const labelScale = Math.min(2.4, Math.max(1, 0.55 / Math.max(0.08, activeZoom)));
+    ctx.save();
+    ctx.translate(wb.cx, wb.cy - r - 14);
+    ctx.scale(labelScale, labelScale);
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "bold 11px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("🔭 " + scope.name + " (Lv." + scope.level + ") — Sight Range: " + r + "m", 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawNeighborKingdoms(wb) {
   NEIGHBOR_HITBOXES.length = 0;
   if (!Array.isArray(onlineNeighbors) || onlineNeighbors.length === 0) return;
+
+  const teleLv = (game && game.telescopeLevel) || 0;
+  if (teleLv <= 0) return;
+  const scope = getActiveTelescopeInfo();
 
   const wallColors = ["#854d0e", "#64748b", "#94a3b8", "#38bdf8", "#a855f7"];
   const wallNames = ["Wood", "Stone", "Iron", "Diamond", "Plutonium"];
@@ -110,6 +177,9 @@ function drawNeighborKingdoms() {
     const pos = typeof getNeighborWorldPos === "function"
       ? getNeighborWorldPos(idx, onlineNeighbors.length)
       : { x: 800 + idx * 240, y: 200 };
+
+    if (wb && Math.hypot(pos.x - wb.cx, pos.y - wb.cy) > scope.sightRadius) return;
+
     const wIdx = Math.max(0, Math.min(4, Number(n.wall_index) || 0));
     const size = 140 + wIdx * 24;
     const left = pos.x - size / 2;
@@ -191,8 +261,7 @@ function drawAbandonedCamps(wb) {
   if (!game || !Array.isArray(game.abandonedCamps)) return;
 
   const animFrame = Math.floor(performance.now() / 320) % 2;
-  const activeZoom = window.cameraZoomOverride || (typeof getCameraZoom === "function" ? getCameraZoom() : 1);
-  // Guarantee at least a 44x36 screen-pixel clickable target even when zoomed way out
+  const activeZoom = typeof getEffectiveZoom === "function" ? getEffectiveZoom() : 1;
   const minWorldPadX = Math.max(12, 22 / Math.max(0.05, activeZoom));
   const minWorldPadY = Math.max(12, 18 / Math.max(0.05, activeZoom));
 
@@ -201,6 +270,10 @@ function drawAbandonedCamps(wb) {
     const pos = getCampWorldPos(camp, wb);
     camp.x = pos.x;
     camp.y = pos.y;
+
+    // Only render & allow interaction for camps spotted inside your Telescope's sight range
+    if (!isCampSpottedByTelescope(camp, wb)) return;
+
     const isSelected = camp.id === selectedCampId;
     const isBeingRaided = game.activeRaid && game.activeRaid.campId === camp.id;
     const w = 84;
@@ -240,7 +313,7 @@ function drawAbandonedCamps(wb) {
 
     const curCampMight = getCampCurrentMightValue(camp);
     const fullCampMight = getCampMightValue(camp);
-    const labelScale = activeZoom < 0.45 ? Math.min(2.1, 0.48 / Math.max(0.12, activeZoom)) : 1;
+    const labelScale = activeZoom < 0.45 ? Math.min(2.2, 0.5 / Math.max(0.08, activeZoom)) : 1;
 
     ctx.save();
     ctx.translate(pos.x, y - 8);
@@ -448,7 +521,7 @@ function renderGameCanvas(dt = 0.016) {
   ctx.fillStyle = isNight ? "#070b14" : "#132a1c";
   ctx.fillRect(0, 0, cw, ch);
 
-  const zoom = window.cameraZoomOverride || (typeof getCameraZoom === "function" ? getCameraZoom() : 1);
+  const zoom = typeof getEffectiveZoom === "function" ? getEffectiveZoom() : 1;
   const pan = window.cameraPan || { x: 0, y: 0 };
   const rawWb = typeof getWallBounds === "function"
     ? getWallBounds()
@@ -471,7 +544,8 @@ function renderGameCanvas(dt = 0.016) {
   ctx.strokeStyle = isNight ? "rgba(30, 41, 59, 0.35)" : "rgba(34, 197, 94, 0.08)";
   ctx.lineWidth = 1;
   const gridStep = 100;
-  const span = Math.max(5500, Math.ceil(Math.max(wb.w, wb.h) * 3.0));
+  const scopeSpan = (game.telescopeLevel || 0) > 0 ? getActiveTelescopeInfo().sightRadius + 600 : 3000;
+  const span = Math.max(5500, scopeSpan, Math.ceil(Math.max(wb.w, wb.h) * 3.0));
   for (let gx = wb.cx - span; gx <= wb.cx + span; gx += gridStep) {
     ctx.beginPath(); ctx.moveTo(gx, wb.cy - span); ctx.lineTo(gx, wb.cy + span); ctx.stroke();
   }
@@ -479,7 +553,8 @@ function renderGameCanvas(dt = 0.016) {
     ctx.beginPath(); ctx.moveTo(wb.cx - span, gy); ctx.lineTo(wb.cx + span, gy); ctx.stroke();
   }
 
-  drawNeighborKingdoms();
+  drawTelescopeHorizon(wb);
+  drawNeighborKingdoms(wb);
   drawAbandonedCamps(wb);
 
   ctx.fillStyle = isNight ? "#0f172a" : "#1b4332";
@@ -756,10 +831,10 @@ function handleWorldClickAt(clientX, clientY) {
     ? screenToWorld(sx, sy)
     : { x: sx, y: sy };
 
-  const activeZoom = window.cameraZoomOverride || (typeof getCameraZoom === "function" ? getCameraZoom() : 1);
+  const activeZoom = typeof getEffectiveZoom === "function" ? getEffectiveZoom() : 1;
   const screenSnapRadius = 34;
 
-  // 1. Check Abandoned Camps first (both bounding box and screen-space snap radius for extreme zoom-outs)
+  // 1. Check Abandoned Camps spotted inside Telescope sight range
   let bestCamp = null;
   let bestCampDist = Infinity;
   for (const ch of CAMP_HITBOXES) {
@@ -791,14 +866,19 @@ function handleWorldClickAt(clientX, clientY) {
   // 3. Check Telescope
   const scopeBox = BUILDING_HITBOXES.telescope;
   if (scopeBox && pt.x >= scopeBox.x && pt.x <= scopeBox.x + scopeBox.w && pt.y >= scopeBox.y && pt.y <= scopeBox.y + scopeBox.h) {
-    const info = typeof getTelescopeTierInfo === "function" ? getTelescopeTierInfo(game.telescopeLevel || 1) : { zoomMin: 0.42, name: "Telescope" };
+    const scope = getActiveTelescopeInfo();
     window._telescopeZoomedOut = !window._telescopeZoomedOut;
-    window.cameraZoomOverride = window._telescopeZoomedOut ? info.zoomMin : null;
+    window.cameraZoomOverride = null;
+    window.userZoomMult = 1.0;
+    window.cameraPan = { x: 0, y: 0 };
+
+    if (typeof playClickSfx === "function") playClickSfx();
     if (typeof addLog === "function") {
+      const spottedCount = CAMP_HITBOXES.length;
       addLog(
         window._telescopeZoomedOut
-          ? "🔭 Peering through " + info.name + " — zoomed out to scan Abandoned Camps & Online Kingdoms!"
-          : "🔭 Stepped back from " + info.name + " — returned to Kingdom view.",
+          ? "🔭 Peering through " + scope.name + " (Lv." + scope.level + " • " + scope.sightRadius + "m range) — " + spottedCount + " Abandoned Camp(s) spotted!"
+          : "🔭 Stepped back from " + scope.name + " — returned to Kingdom view.",
         "good"
       );
     }
