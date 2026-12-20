@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kingdom of the Damned</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
-  <link rel="stylesheet" href="style.css?v=19" />
+  <link rel="stylesheet" href="style.css?v=20" />
   <style>
     html, body {
       margin: 0;
@@ -317,7 +317,6 @@
       <button id="btn-gameover-menu" class="menu-btn">Return to Main Menu</button>
     </div>
   </section>
-
   <!-- MODAL: PAUSE -->
   <div id="modal-pause" class="modal-overlay hidden">
     <div class="modal-box" style="text-align:center;">
@@ -335,12 +334,13 @@
     </div>
   </div>
 
-  <!-- MODAL: CLAIM UNIQUE USERNAME -->
+  <!-- MODAL: CLAIM UNIQUE USERNAME & PASSWORD -->
   <div id="modal-claim-name" class="modal-overlay hidden">
     <div class="modal-box">
-      <h3 style="margin:0 0 8px; color:#f7d788;">👑 Claim Your Ruler Name</h3>
-      <p style="font-size:13px; color:#cbd5e1; margin:0 0 12px;">Enter a unique username to join the live Hall of the Damned leaderboard.</p>
+      <h3 style="margin:0 0 8px; color:#f7d788;">👑 Claim or Log In as Ruler</h3>
+      <p style="font-size:13px; color:#cbd5e1; margin:0 0 12px;">Enter a Ruler name (and optional password) to join the live Hall of the Damned leaderboard and Realm Chat.</p>
       <input id="input-claim-name" type="text" maxlength="18" placeholder="Enter unique username..." style="width:100%; box-sizing:border-box; padding:10px; border-radius:6px; border:1px solid #c99a45; background:#0d0f16; color:#fff; margin-bottom:8px;">
+      <input id="input-claim-password" type="password" maxlength="32" placeholder="Password (optional, protects your name)..." style="width:100%; box-sizing:border-box; padding:10px; border-radius:6px; border:1px solid #6b5b3e; background:#0d0f16; color:#fff; margin-bottom:8px;">
       <div id="claim-error-msg" style="color:#f87171; font-size:12px; min-height:18px; margin-bottom:10px;"></div>
       <div style="display:flex; gap:8px;">
         <button id="btn-claim-submit" class="menu-btn">✔ Claim & Enter</button>
@@ -401,8 +401,9 @@
     };
     window.persistSettings = function () {
       const target = typeof settings !== "undefined" ? settings : window.settings;
+      const key = typeof SETTINGS_KEY !== "undefined" ? SETTINGS_KEY : "kotd_settings_v6";
       try {
-        localStorage.setItem("kotd_settings_v1", JSON.stringify(target));
+        localStorage.setItem(key, JSON.stringify(target));
       } catch (e) {}
     };
     window.updateSettingControl = function (type, val) {
@@ -412,40 +413,39 @@
         s.musicMuted = s.musicVolume === 0;
       } else if (type === "musicMute") {
         s.musicMuted = !s.musicMuted;
-if (!s.musicMuted && s.musicVolume === 0) s.musicVolume = 0.7;
-} else if (type === "sfxVol") {
-s.sfxVolume = Math.max(0, Math.min(1, Number(val) / 100));
-s.sfxMuted = s.sfxVolume === 0;
-} else if (type === "sfxMute") {
-s.sfxMuted = !s.sfxMuted;
-if (!s.sfxMuted && s.sfxVolume === 0) s.sfxVolume = 0.8;
-} else if (type === "shake") {
-s.screenShake = !s.screenShake;
-}
-window.settings = s;
-window.persistSettings();
-if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
-};
-function syncSidebarsBelowHud() {
-const hud = document.getElementById("hud-top");
-if (!hud) return;
-const topPx = hud.offsetHeight + 8;
-["panel-left", "panel-right"].forEach(function (id) {
-const el = document.getElementById(id);
-if (el) el.style.top = topPx + "px";
-});
-}
+        if (!s.musicMuted && s.musicVolume === 0) s.musicVolume = 0.7;
+      } else if (type === "sfxVol") {
+        s.sfxVolume = Math.max(0, Math.min(1, Number(val) / 100));
+        s.sfxMuted = s.sfxVolume === 0;
+      } else if (type === "sfxMute") {
+        s.sfxMuted = !s.sfxMuted;
+        if (!s.sfxMuted && s.sfxVolume === 0) s.sfxVolume = 0.8;
+      } else if (type === "shake") {
+        s.screenShake = !s.screenShake;
+      }
+      window.settings = s;
+      window.persistSettings();
+      if (typeof syncAllSettingsUI === "function") syncAllSettingsUI();
+    };
+    function syncSidebarsBelowHud() {
+      const hud = document.getElementById("hud-top");
+      if (!hud) return;
+      const topPx = hud.offsetHeight + 8;
+      ["panel-left", "panel-right"].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.style.top = topPx + "px";
+      });
+    }
     window.addEventListener("resize", syncSidebarsBelowHud);
     setInterval(syncSidebarsBelowHud, 300);
   </script>
 
-  <script src="data-part1.js?v=19"></script>
-  <script src="data-part2.js?v=19"></script>
-  <script src="render-part1.js?v=19"></script>
-  <script src="render-part2.js?v=19"></script>
-  <script src="main-part1.js?v=19"></script>
-  <script src="main-part2a.js?v=19"></script>
-  <script src="main-part2b.js?v=19"></script>
+  <script src="data-part1.js?v=20"></script>
+  <script src="data-part2.js?v=20"></script>
+  <script src="render-part1.js?v=20"></script>
+  <script src="render-part2.js?v=20"></script>
+  <script src="main-part1.js?v=20"></script>
+  <script src="main-part2a.js?v=20"></script>
+  <script src="main-part2b.js?v=20"></script>
 </body>
 </html>
-

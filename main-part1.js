@@ -252,8 +252,9 @@ function playZombieGroanSfx() {
 
 window.persistSettings = function () {
   const target = getActiveSettings();
+  const key = typeof SETTINGS_KEY !== "undefined" ? SETTINGS_KEY : "kotd_settings_v6";
   try {
-    localStorage.setItem("kotd_settings_v1", JSON.stringify(target));
+    localStorage.setItem(key, JSON.stringify(target));
   } catch (e) {}
 };
 
@@ -273,6 +274,7 @@ function syncAllSettingsUI() {
   if (btnMusic) {
     btnMusic.textContent = musicOn ? "ON" : "OFF";
     btnMusic.classList.toggle("on", musicOn);
+    btnMusic.classList.toggle("off", !musicOn);
   }
 
   const lblSfx = document.getElementById("label-sfx-pct");
@@ -283,12 +285,14 @@ function syncAllSettingsUI() {
   if (btnSfx) {
     btnSfx.textContent = sfxOn ? "ON" : "OFF";
     btnSfx.classList.toggle("on", sfxOn);
+    btnSfx.classList.toggle("off", !sfxOn);
   }
 
   const btnShake = document.getElementById("toggle-shake");
   if (btnShake) {
     btnShake.textContent = shakeOn ? "ON" : "OFF";
     btnShake.classList.toggle("on", shakeOn);
+    btnShake.classList.toggle("off", !shakeOn);
   }
 
   applyAudioVolumes();
@@ -313,6 +317,6 @@ function showScreen(screenId) {
   const target = document.getElementById(screenId);
   if (target) {
     target.classList.remove("hidden");
-target.classList.add("active");
-}
+    target.classList.add("active");
+  }
 }

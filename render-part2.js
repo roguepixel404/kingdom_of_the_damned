@@ -130,7 +130,6 @@ function drawTelescopeHorizon(wb) {
   const scope = getActiveTelescopeInfo();
   const r = scope.sightRadius;
 
-  // Shroud unexplored wilderness beyond the Telescope's current sight radius
   ctx.save();
   ctx.beginPath();
   ctx.rect(wb.cx - 25000, wb.cy - 25000, 50000, 50000);
@@ -138,7 +137,6 @@ function drawTelescopeHorizon(wb) {
   ctx.fillStyle = window._telescopeZoomedOut ? "rgba(4, 6, 12, 0.62)" : "rgba(4, 6, 12, 0.35)";
   ctx.fill();
 
-  // Dashed cyan sight-range ring showing the edge of the Telescope's reach
   ctx.strokeStyle = window._telescopeZoomedOut ? "rgba(56, 189, 248, 0.72)" : "rgba(56, 189, 248, 0.32)";
   ctx.lineWidth = window._telescopeZoomedOut ? 4 : 2;
   ctx.setLineDash([18, 12]);
@@ -271,7 +269,6 @@ function drawAbandonedCamps(wb) {
     camp.x = pos.x;
     camp.y = pos.y;
 
-    // Only render & allow interaction for camps spotted inside your Telescope's sight range
     if (!isCampSpottedByTelescope(camp, wb)) return;
 
     const isSelected = camp.id === selectedCampId;
@@ -346,6 +343,52 @@ function drawAbandonedCamps(wb) {
 let towerShotCooldowns = [];
 let activeTowerArrows = [];
 
+function spawnZombieNearWall(wb, idx, total) {
+  const hud = document.getElementById("hud-top");
+  const leftPanel = document.getElementById("panel-left");
+  const rightPanel = document.getElementById("panel-right");
+
+  const topMargin = (hud ? hud.offsetHeight : 50) + 24;
+  const bottomMargin = 24;
+  const leftMargin = leftPanel ? leftPanel.offsetWidth + 20 : 280;
+  const rightMargin = rightPanel ? rightPanel.offsetWidth + 20 : 280;
+
+  const topLeft = typeof screenToWorld === "function"
+    ? screenToWorld(leftMargin, topMargin)
+    : { x: wb.left - 80, y: wb.top - 80 };
+  const bottomRight = typeof screenToWorld === "function"
+    ? screenToWorld(canvas.width - rightMargin, canvas.height - bottomMargin)
+    : { x: wb.right + 80, y: wb.bottom + 80 };
+
+  const visLeft = Math.min(topLeft.x, wb.left - 25);
+  const visRight = Math.max(bottomRight.x, wb.right + 25);
+  const visTop = Math.min(topLeft.y, wb.top - 25);
+  const visBottom = Math.max(bottomRight.y, wb.bottom + 25);
+
+  const side = idx % 4;
+  if (side === 0) {
+    return {
+      x: visLeft + Math.random() * Math.max(20, visRight - visLeft),
+      y: visTop + Math.random() * Math.max(10, (wb.top - 20) - visTop)
+    };
+  } else if (side === 1) {
+    return {
+      x: visLeft + Math.random() * Math.max(20, visRight - visLeft),
+      y: (wb.bottom + 20) + Math.random() * Math.max(10, visBottom - (wb.bottom + 20))
+    };
+  } else if (side === 2) {
+    return {
+      x: visLeft + Math.random() * Math.max(10, (wb.left - 20) - visLeft),
+      y: visTop + Math.random() * Math.max(20, visBottom - visTop)
+    };
+  } else {
+    return {
+      x: (wb.right + 20) + Math.random() * Math.max(10, visRight - (wb.right + 20)),
+      y: visTop + Math.random() * Math.max(20, visBottom - visTop)
+    };
+  }
+}
+
 function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
   const safeDt = isPaused || game.gameOver ? 0 : Math.min(dt || 0.016, 0.1);
   const pad = 12;
@@ -353,10 +396,9 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
   if (game.isNight && Array.isArray(game.enemies) && game.enemies.length > 0) {
     game.enemies.forEach((z, idx) => {
       if (typeof z.x !== "number" || typeof z.y !== "number") {
-        const ang = (idx / Math.max(1, game.enemies.length)) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-        const spawnR = Math.hypot(wb.w, wb.h) * 0.65 + 160 + (idx % 5) * 28;
-        z.x = wb.cx + Math.cos(ang) * spawnR;
-        z.y = wb.cy + Math.sin(ang) * spawnR;
+        const spawnPt = spawnZombieNearWall(wb, idx, game.enemies.length);
+        z.x = spawnPt.x;
+        z.y = spawnPt.y;
         z.atWall = false;
         z.swing = Math.random() * 6;
       }
@@ -369,7 +411,7 @@ function updateAndDrawSiegeAndArrows(wb, dt, animFrame) {
 
       if (dist > 3) {
         z.atWall = false;
-        const speed = z.isBoss ? 22 : 34;
+        const speed = z.isBoss ? 26 : 38;
         z.x += (dx / dist) * speed * safeDt;
         z.y += (dy / dist) * speed * safeDt;
       } else {
@@ -634,6 +676,7 @@ function renderGameCanvas(dt = 0.016) {
       }
     }
   }
+
   const totalShrines = Math.min(24, game.shrines || 0);
   for (let s = 0; s < totalShrines; s++) {
     const sx = wb.cx - ((totalShrines - 1) * 38) / 2 + s * 38 - 14;
@@ -642,6 +685,7 @@ function renderGameCanvas(dt = 0.016) {
       draw16BitShrine(ctx, sx, sy);
     }
   }
+
   if (game.merchantActive) {
     const mx = wb.cx - 64;
     const my = wb.cy - 10;
@@ -657,6 +701,7 @@ function renderGameCanvas(dt = 0.016) {
     ctx.textAlign = "center";
     ctx.fillText("🛒 Merchant", mx + 6, my - 18);
   }
+
   const animFrame = Math.floor(performance.now() / 300) % 2;
   if (Array.isArray(visualCivilians)) {
     visualCivilians.forEach((c) => {
@@ -666,6 +711,7 @@ function renderGameCanvas(dt = 0.016) {
       }
     });
   }
+
   if (Array.isArray(visualSoldiers)) {
     const sKey = "soldier_" + Math.min(4, game.armorIndex || 0);
     visualSoldiers.forEach((s) => {
@@ -674,7 +720,9 @@ function renderGameCanvas(dt = 0.016) {
       }
     });
   }
+
   updateAndDrawSiegeAndArrows(wb, dt, animFrame);
+
   if (Array.isArray(particles)) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
@@ -686,6 +734,7 @@ function renderGameCanvas(dt = 0.016) {
       if (pt.life <= 0) particles.splice(i, 1);
     }
   }
+
   if (Array.isArray(floatingTexts)) {
     ctx.font = "bold 12px Inter, sans-serif";
     ctx.textAlign = "center";
@@ -698,6 +747,7 @@ function renderGameCanvas(dt = 0.016) {
       if (ft.life <= 0) floatingTexts.splice(i, 1);
     }
   }
+
   ctx.restore();
 }
 window.renderWorld = renderGameCanvas;
@@ -834,7 +884,6 @@ function handleWorldClickAt(clientX, clientY) {
   const activeZoom = typeof getEffectiveZoom === "function" ? getEffectiveZoom() : 1;
   const screenSnapRadius = 34;
 
-  // 1. Check Abandoned Camps spotted inside Telescope sight range
   let bestCamp = null;
   let bestCampDist = Infinity;
   for (const ch of CAMP_HITBOXES) {
@@ -853,7 +902,6 @@ function handleWorldClickAt(clientX, clientY) {
     return;
   }
 
-  // 2. Check Online Neighbor Kingdoms
   for (const nh of NEIGHBOR_HITBOXES) {
     if (pt.x >= nh.x && pt.x <= nh.x + nh.w && pt.y >= nh.y && pt.y <= nh.y + nh.h) {
       if (typeof openNeighborInspectModal === "function") {
@@ -863,7 +911,6 @@ function handleWorldClickAt(clientX, clientY) {
     }
   }
 
-  // 3. Check Telescope
   const scopeBox = BUILDING_HITBOXES.telescope;
   if (scopeBox && pt.x >= scopeBox.x && pt.x <= scopeBox.x + scopeBox.w && pt.y >= scopeBox.y && pt.y <= scopeBox.y + scopeBox.h) {
     const scope = getActiveTelescopeInfo();
@@ -885,7 +932,6 @@ function handleWorldClickAt(clientX, clientY) {
     return;
   }
 
-  // 4. Check Wandering Merchant
   const m = BUILDING_HITBOXES.merchant;
   if (m && pt.x >= m.x && pt.x <= m.x + m.w && pt.y >= m.y && pt.y <= m.y + m.h) {
     openMerchantModal();
