@@ -251,12 +251,40 @@ html, body {
   padding-bottom: 6px;
 }
 
-.lb-list {
+.lb-list, #lb-global-list, .lb-scroll-box {
   display: flex;
   flex-direction: column;
   gap: 6px;
   overflow-y: auto;
-  padding-right: 4px;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #c99a45 #140f19;
+}
+
+.lb-list::-webkit-scrollbar,
+#lb-global-list::-webkit-scrollbar,
+.lb-scroll-box::-webkit-scrollbar {
+  width: 7px;
+}
+
+.lb-list::-webkit-scrollbar-track,
+#lb-global-list::-webkit-scrollbar-track,
+.lb-scroll-box::-webkit-scrollbar-track {
+  background: #140f19;
+  border-radius: 4px;
+}
+
+.lb-list::-webkit-scrollbar-thumb,
+#lb-global-list::-webkit-scrollbar-thumb,
+.lb-scroll-box::-webkit-scrollbar-thumb {
+  background: #8c6d3f;
+  border-radius: 4px;
+}
+
+.lb-list::-webkit-scrollbar-thumb:hover,
+#lb-global-list::-webkit-scrollbar-thumb:hover,
+.lb-scroll-box::-webkit-scrollbar-thumb:hover {
+  background: #e6c15c;
 }
 
 .lb-row {
@@ -271,7 +299,7 @@ html, body {
   gap: 10px;
 }
 
-.lb-row.lb-you {
+.lb-row.lb-you, .lb-row.lb-me {
   background: linear-gradient(90deg, #382814 0%, #24192d 100%);
   border-color: #ffd54f;
   color: #ffe082;
@@ -279,7 +307,7 @@ html, body {
 
 .lb-rank {
   font-weight: 800;
-  min-width: 34px;
+  min-width: 38px;
   color: #d4af37;
 }
 
@@ -300,6 +328,7 @@ html, body {
   font-size: 0.72rem;
   color: #a89ca1;
   font-weight: 400;
+  white-space: normal;
 }
 
 .lb-score {

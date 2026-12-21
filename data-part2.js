@@ -190,7 +190,7 @@ async function loginOrRegisterRuler(rawName, rawPassword) {
   const lb = loadLeaderboardData();
   const lowerClean = clean.toLowerCase();
   const encodedKey = encodeURIComponent(lowerClean);
-  const encodedExact = encodeURIComponent(clean.replace(/[%_]/g, "\$&"));
+  const encodedExact = encodeURIComponent(clean.replace(/[%_]/g, "\\$&"));
 
   try {
     const lbRes = await fetch(
@@ -370,7 +370,7 @@ async function fetchGlobalLeaderboard(orderByCol = "days") {
   const col = allowedCols.includes(orderByCol) ? orderByCol : "days";
   try {
     const res = await fetch(
-      `${window.SUPABASE_URL}/rest/v1/leaderboard?select=player_id,name,days,enemies,bosses,pop,might,updated_at&order=${col}.desc&limit=50`,
+      `${window.SUPABASE_URL}/rest/v1/leaderboard?select=player_id,name,days,enemies,bosses,pop,might,updated_at&order=${col}.desc&limit=100`,
       {
         headers: {
           apikey: window.SUPABASE_ANON_KEY,

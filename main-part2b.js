@@ -840,16 +840,20 @@ function renderLeaderboardScreen(category = "days") {
   }
 
   if (listEl && typeof fetchGlobalLeaderboard === "function") {
-    listEl.innerHTML = '<div class="lb-row">Loading worldwide rankings...</div>';
+    listEl.scrollTop = 0;
+    listEl.innerHTML = '<div class="lb-row">Loading Top 100 rankings...</div>';
     fetchGlobalLeaderboard(category).then(function (rows) {
       if (!rows || rows.length === 0) {
         listEl.innerHTML = '<div class="lb-row">No players ranked yet.</div>';
         return;
       }
 
-      const sorted = rows.slice().sort(function (a, b) {
-        return (Number(b[category]) || 0) - (Number(a[category]) || 0);
-      });
+      const sorted = rows
+        .slice()
+        .sort(function (a, b) {
+          return (Number(b[category]) || 0) - (Number(a[category]) || 0);
+        })
+        .slice(0, 100);
 
       listEl.innerHTML = sorted
         .map(function (r, idx) {
